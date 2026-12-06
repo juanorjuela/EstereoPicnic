@@ -43,6 +43,8 @@ for name in Flower Flower_bunch_01 Flower_bunch_02 Flower_bunch_03 Flower_bunch_
 done
 convert_pack "$REWORKED/Props/Flower_Bunch_05.fbx" "Flower_Bunch_05" "$OUT/models/props"
 convert_pack "$ROOT/Assets/Assets/Models/Mushroom_Large_03 (1).fbx" "Mushroom_Large_03" "$OUT/models/props"
+# Punto ecológico booth (cm-authored FBX; runtime applies Unity ×0.01 file scale)
+convert_pack "$ROOT/Assets/Assets/Models/Reworked/puntoecologico_1.fbx" "puntoecologico_1" "$OUT/models/props"
 
 echo "== Environment =="
 for name in "Clouds Near" "Clouds Far" Sun "Mountain Ring" TreeRing_01 TreeRing_02; do
@@ -67,6 +69,8 @@ convert "$TEX/Reworked/Texture Atlas.jpg" -resize 1024x1024 -quality 85 "$OUT/te
 convert "$TEX/Reworked/Texture Atlas.jpg" -resize 1024x1024 -quality 85 "$OUT/textures/texture-atlas.jpg"
 convert "$TEX/Reworked/World.png" -resize 512x512 -quality 80 "$OUT/textures/world.webp"
 convert "$TEX/Reworked/Leafe.png" "$OUT/textures/leaf.png"
+# Prefer the 6.3MB source (not the 53MB duplicate) → 1024 webp for mobile
+convert "$TEX/punto ecologicoFEP.png" -resize 1024x1024 -quality 82 "$OUT/textures/punto-ecologico.webp"
 
 echo "== Island layouts from Unity YAML =="
 python3 "$WEB/scripts/parse-islands.py"

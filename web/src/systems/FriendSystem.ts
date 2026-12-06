@@ -69,14 +69,27 @@ export class FriendSystem {
     }
 
     const model = this.assets.cloneCharacter('friend');
-    const box = new THREE.Box3().setFromObject(model);
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const s = size.y > 0.01 ? 1.65 / size.y : 1;
+    model.updateMatrixWorld(true);
+    const boneY = (re: RegExp): number[] => {
+      const ys: number[] = [];
+      model.traverse((o) => {
+        if (!re.test(o.name)) return;
+        const w = new THREE.Vector3();
+        o.getWorldPosition(w);
+        ys.push(w.y);
+      });
+      return ys;
+    };
+    const headYs = boneY(/HeadTop_End$/i);
+    const footYs = boneY(/Foot$/i);
+    const headY = headYs.length ? Math.max(...headYs) : 1.7;
+    const footY = footYs.length ? Math.min(...footYs) : 0;
+    const naturalH = Math.min(2.4, Math.max(1.2, headY - footY));
+    const s = 1.65 / naturalH;
     model.scale.setScalar(s);
-    // Feet on platform (slightly above ground mesh)
-    const footLift = 0.05;
-    model.position.set(0, -box.min.y * s + footLift, 0);
+    model.updateMatrixWorld(true);
+    const foot2 = boneY(/Foot$/i);
+    model.position.y -= (foot2.length ? Math.min(...foot2) : 0) - 0.05;
     model.traverse((c) => {
       const m = c as THREE.Mesh;
       if (m.isMesh) m.frustumCulled = false;

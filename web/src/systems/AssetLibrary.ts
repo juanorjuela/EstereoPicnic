@@ -102,6 +102,8 @@ export class AssetLibrary {
   floorTexture: THREE.Texture | null = null;
   atlasTexture: THREE.Texture | null = null;
   skyTexture: THREE.Texture | null = null;
+  /** Downscaled from Unity `punto ecologicoFEP.png` (not the 53MB duplicate). */
+  puntoTexture: THREE.Texture | null = null;
   materials: Record<string, UnityMat> = {};
   floorUnlit: THREE.MeshBasicMaterial | null = null;
 
@@ -123,10 +125,11 @@ export class AssetLibrary {
     this.materials = mats;
 
     onProgress('Texturas…');
-    const [floor, atlas, sky] = await Promise.all([
+    const [floor, atlas, sky, punto] = await Promise.all([
       this.loadTexture('assets/textures/floor.webp', true),
       this.loadTexture('assets/textures/texture-atlas.webp', false),
       this.loadTexture('assets/textures/sky.webp', false),
+      this.loadTexture('assets/textures/punto-ecologico.webp', true),
     ]);
     this.floorTexture = floor;
     this.floorTexture.wrapS = this.floorTexture.wrapT = THREE.RepeatWrapping;
@@ -139,6 +142,10 @@ export class AssetLibrary {
 
     this.skyTexture = sky;
     this.skyTexture.colorSpace = THREE.SRGBColorSpace;
+
+    this.puntoTexture = punto;
+    this.puntoTexture.colorSpace = THREE.SRGBColorSpace;
+    this.puntoTexture.wrapS = this.puntoTexture.wrapT = THREE.ClampToEdgeWrapping;
 
     const grass = this.materials['Grass_plane']?.baseColor ?? [1, 1, 1, 1];
     this.floorUnlit = new THREE.MeshBasicMaterial({
@@ -233,20 +240,41 @@ export class AssetLibrary {
     const matName = PREFAB_MATERIAL[prefab] || 'Texture Atlas';
     const um = this.materials[matName];
     const color = um?.baseColor ?? [1, 1, 1, 1];
+    const usePunto = /puntoecologico/i.test(prefab) || matName === 'puntoEcologico';
     const wantsAtlas =
-      !um?.baseMap ||
-      /Texture Atlas|Sprites|puntoEcologico|World/i.test(um.baseMap) ||
-      matName.includes('Texture Atlas');
+      !usePunto &&
+      (!um?.baseMap ||
+        /Texture Atlas|Sprites|World/i.test(um.baseMap) ||
+        matName.includes('Texture Atlas'));
     const useFloor = /Grass|floor/i.test(matName) || /floor_texture/i.test(um?.baseMap || '');
     return new THREE.MeshBasicMaterial({
       color: new THREE.Color(color[0], color[1], color[2]),
-      map: useFloor ? this.floorTexture : wantsAtlas ? this.atlasTexture : null,
+      map: usePunto
+        ? this.puntoTexture
+        : useFloor
+          ? this.floorTexture
+          : wantsAtlas
+            ? this.atlasTexture
+            : null,
       side: THREE.DoubleSide,
     });
   }
 
   private prepareProp(root: THREE.Object3D, name: string): void {
     root.name = name;
+    /**
+     * Unity ModelImporter useFileScale: this FBX is authored in cm
+     * (assimp bounds ±50/±35/±30). Unity applies ×0.01 → ~1×0.7×0.6 m booth;
+     * Assimp/gltf keep raw cm, which painted a ~100 m white cube over the scene.
+     */
+    if (/puntoecologico/i.test(name)) {
+      root.scale.setScalar(0.01);
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      root.position.y -= box.min.y;
+      root.updateMatrixWorld(true);
+    }
+
     const unlit = this.makeUnlitForPrefab(name);
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;

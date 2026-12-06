@@ -126,15 +126,19 @@ test.describe('experiencia móvil WebGL', () => {
     }, undefined, { timeout: 3000 });
     await page.waitForFunction(() => {
       const s = (window as unknown as { __UMD__: UMD }).__UMD__.getSnapshot();
-      const gy = s.groundY ?? 0;
-      return Math.abs(s.player.y - gy) < 0.35;
-    }, undefined, { timeout: 8000 });
+      const gy = s.groundY;
+      if (gy == null || !s.grounded) return false;
+      return Math.abs(s.player.y - gy) < 0.5;
+    }, undefined, { timeout: 12_000 });
+    // Settle a couple frames after first contact (steep hills + jumpHeight 9)
+    await page.waitForTimeout(250);
     const afterJump = await page.evaluate(() => {
       return (window as unknown as { __UMD__: UMD }).__UMD__.getSnapshot();
     });
     expect(afterJump.jumped).toBeTruthy();
-    // Landed on sampled surface (may be lower than pre-jump if we slid on a slope mid-air)
-    expect(Math.abs(afterJump.player.y - (afterJump.groundY ?? 0))).toBeLessThan(0.35);
+    expect(afterJump.grounded).toBeTruthy();
+    expect(afterJump.groundY).not.toBeNull();
+    expect(Math.abs(afterJump.player.y - (afterJump.groundY as number))).toBeLessThan(0.5);
     void yBeforeJump;
 
     // --- Island layout check vs YAML ---

@@ -39,14 +39,33 @@ export class PlayerController {
     this.root.name = 'Player';
     this.model = assets.cloneCharacter('player');
 
-    // Unity player localScale (1,1,1); CharacterController height 2 → normalize mesh to ~2m
-    const box = new THREE.Box3().setFromObject(this.model);
-    const size = new THREE.Vector3();
-    box.getSize(size);
+    // Unity player localScale (1,1,1); CharacterController height 2.
+    // Skinned Mixamo meshes have useless Box3 (quantized bind geo) — use bones.
+    this.model.updateMatrixWorld(true);
+    const boneY = (re: RegExp): number[] => {
+      const ys: number[] = [];
+      this.model.traverse((o) => {
+        if (!re.test(o.name)) return;
+        const w = new THREE.Vector3();
+        o.getWorldPosition(w);
+        ys.push(w.y);
+      });
+      return ys;
+    };
+    const headYs = boneY(/HeadTop_End$/i);
+    const footYs = boneY(/Foot$/i);
+    const headY = headYs.length ? Math.max(...headYs) : 1.8;
+    const footY = footYs.length ? Math.min(...footYs) : 0;
+    // Guard against bad skinned bind bounds (would explode scale and fill the lens)
+    const naturalH = Math.min(2.4, Math.max(1.2, headY - footY));
     const targetH = 2.0;
-    const s = size.y > 0.01 ? targetH / size.y : 1;
+    const s = targetH / naturalH;
     this.model.scale.setScalar(s);
-    this.model.position.set(0, -box.min.y * s, 0);
+    this.model.updateMatrixWorld(true);
+    const footYs2 = boneY(/Foot$/i);
+    const footY2 = footYs2.length ? Math.min(...footYs2) : 0;
+    // Small lift: low TPS camera (heightOffset 1 / pitch 4°) reads feet as buried otherwise
+    this.model.position.y -= footY2 - 0.08;
     this.model.traverse((c) => {
       const m = c as THREE.Mesh;
       if (m.isMesh) m.frustumCulled = false;
@@ -79,6 +98,10 @@ export class PlayerController {
 
   get currentAnim(): string | null {
     return this.currentAction;
+  }
+
+  get isGrounded(): boolean {
+    return this.grounded;
   }
 
   update(dt: number): void {

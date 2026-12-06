@@ -10,10 +10,10 @@ import { UnityCameraFollower } from './systems/UnityCamera';
 import { EdgeDetectionPipeline } from './post/EdgeDetection';
 import { unityToThreePosition } from './systems/unityMath';
 
-/** TEST_JUAN.unity camera clear / ambient (RenderSettings + Camera). */
-const UNITY_BG = new THREE.Color().setRGB(0.19215687, 0.3019608, 0.4745098);
-const UNITY_AMB_SKY = new THREE.Color().setRGB(0.212, 0.227, 0.259);
-const UNITY_AMB_GROUND = new THREE.Color().setRGB(0.047, 0.043, 0.035);
+/** TEST_JUAN.unity Camera m_BackGroundColor (sRGB bytes → hex). */
+const UNITY_BG = new THREE.Color(0x314c79);
+const UNITY_AMB_SKY = new THREE.Color(0x363a42);
+const UNITY_AMB_GROUND = new THREE.Color(0x0c0b09);
 export class Experience {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -36,6 +36,7 @@ export class Experience {
   private readonly perfEl: HTMLElement;
   private lastGroundRefresh = 0;
   private baseGround: THREE.Mesh | null = null;
+  private sky: THREE.Mesh | null = null;
 
   debug = {
     tilesSpawned: 0,
@@ -68,6 +69,7 @@ export class Experience {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.setClearColor(UNITY_BG, 1);
     this.container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(56.9, window.innerWidth / window.innerHeight, 0.1, 600);
@@ -84,8 +86,23 @@ export class Experience {
     await this.audio.load();
 
     // Fog OFF in TEST_JUAN (m_Fog: 0). Background = Camera m_BackGroundColor.
+    // EffectComposer RTs often ignore scene.background → clearColor + sky dome.
     this.scene.background = UNITY_BG.clone();
     this.scene.fog = null;
+    this.renderer.setClearColor(UNITY_BG, 1);
+    this.sky = new THREE.Mesh(
+      new THREE.SphereGeometry(400, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: UNITY_BG,
+        side: THREE.BackSide,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    );
+    this.sky.name = 'UnityClearSky';
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -1000;
+    this.scene.add(this.sky);
 
     // Ambient from RenderSettings (AmbientMode Skybox/trilight approximated)
     const hemi = new THREE.HemisphereLight(UNITY_AMB_SKY, UNITY_AMB_GROUND, 1.0);
@@ -124,15 +141,33 @@ export class Experience {
       return f;
     });
     this.player.setGroundSampler(this.ground);
+    this.unityCam.setGroundSampler(this.ground);
     this.scene.add(this.player.root);
 
-    this.edges = new EdgeDetectionPipeline(this.renderer, this.scene, this.camera);
+    this.edges = new EdgeDetectionPipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      UNITY_BG,
+    );
 
     this.tiler.update(this.player.position);
     this.refreshGround();
-    // Match Unity spawn height hint: sample ground (scene had y=7.06 on hills)
-    const gy = this.ground.sample(0, 0) ?? 0;
-    this.player.position.set(0, gy, 0);
+    // Prefer a low, clear patch near origin (avoid spawning inside Hill_04 at 0,0)
+    let spawn = { x: 0, y: this.ground.sample(0, 0) ?? 0, z: 0 };
+    let bestScore = Infinity;
+    for (let x = -6; x <= 6; x += 1.5) {
+      for (let z = -6; z <= 6; z += 1.5) {
+        const y = this.ground.sample(x, z);
+        if (y == null) continue;
+        const score = y + Math.hypot(x, z) * 0.05;
+        if (score < bestScore) {
+          bestScore = score;
+          spawn = { x, y, z };
+        }
+      }
+    }
+    this.player.position.set(spawn.x, spawn.y, spawn.z);
     this.unityCam.initBehind(this.player.root);
 
     for (const marker of this.tiler.collectNewFriendMarkers()) {
@@ -166,15 +201,27 @@ export class Experience {
     this.player.position.set(x, gy, z);
     this.tiler.update(this.player.position);
     this.refreshGround();
+    // Snap camera so follow lerp doesn't leave the lens inside hills / at old cell
+    this.unityCam.snapTo(this.player.root);
   }
 
   teleportOntoNearestHill(): { x: number; y: number; z: number } | null {
     let best: { x: number; y: number; z: number } | null = null;
-    for (let x = -18; x <= 18; x += 1.5) {
-      for (let z = -18; z <= 18; z += 1.5) {
+    // Prefer true hill crowns (above flat floor ~0) so e2e stands on mountains
+    for (let x = -18; x <= 18; x += 1.0) {
+      for (let z = -18; z <= 18; z += 1.0) {
         const y = this.ground.sample(x, z);
-        if (y == null) continue;
+        if (y == null || y < 0.5) continue;
         if (!best || y > best.y) best = { x, y, z };
+      }
+    }
+    if (!best) {
+      for (let x = -18; x <= 18; x += 1.5) {
+        for (let z = -18; z <= 18; z += 1.5) {
+          const y = this.ground.sample(x, z);
+          if (y == null) continue;
+          if (!best || y > best.y) best = { x, y, z };
+        }
       }
     }
     if (best) this.teleport(best.x, best.y, best.z);
@@ -207,6 +254,7 @@ export class Experience {
     this.camera.near = 0.1;
     this.camera.far = 600;
     this.camera.fov = 56.9;
+    this.camera.updateProjectionMatrix();
     this.unityCam.initBehind(this.player.root);
   }
 
@@ -228,6 +276,7 @@ export class Experience {
       center: { x: s.centerX, z: s.centerZ },
       hasAnimations: this.player.hasAnimations,
       currentAnim: this.player.currentAnim,
+      grounded: this.player.isGrounded,
       groundY: this.ground.sample(this.player.position.x, this.player.position.z),
     };
   }
@@ -236,6 +285,7 @@ export class Experience {
     const meshes = this.tiler.collectGroundMeshes();
     if (this.baseGround) meshes.push(this.baseGround);
     this.ground.setColliders(meshes);
+    this.unityCam.setColliders(meshes);
   }
 
   private loop = (): void => {
@@ -260,6 +310,8 @@ export class Experience {
     this.friends.update(dt, this.player.position, this.player.quaternion);
 
     this.unityCam.update(dt, this.player.root);
+    if (this.sky) this.sky.position.copy(this.camera.position);
+    this.renderer.setClearColor(UNITY_BG, 1);
     this.edges.render();
 
     const cellX = Math.floor(this.player.position.x / this.tiler.tileSize + 0.5);

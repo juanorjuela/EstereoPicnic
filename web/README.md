@@ -48,10 +48,12 @@ Prioridad A: raycast ground-follow sobre floors + hills (caminar encima de monta
 
 1. **`radiusInTiles = 2`** vs Unity 3 — ~20 FPS en e2e headless con islas 5×5.
 2. **`pixelRatio ≤ 1.75`** (Unity Mobile renderScale 0.8).
-3. **Outline** = Sobel de luma (aprox. de depth+normals URP).
-4. **Skybox** procedural de Unity → color sólido del Camera background (CustomSkybox/CIELO no activos en TEST_JUAN).
-5. **Textura 53.5 MB** del punto ecológico omitida del payload.
+3. **Outline** = Sobel de luma (aprox. de depth+normals URP EdgeDetectionFeature).
+4. **Skybox** procedural de Unity → color sólido del Camera background + sky dome (CIELO/CustomSkybox no activos en TEST_JUAN).
+5. **Textura punto ecológico** 11k/53MB → **1024 webp** (~55 KB) desde `punto ecologicoFEP.png`.
 6. **Partículas Leaves** omitidas.
+7. **Directional Light** inactivo en TEST_JUAN; solo hemisphere + fill suave para legibilidad Unlit.
+8. **Camera collision min distance 3** vs Unity 0.5 — evita lente dentro del personaje en coronas densas.
 
 ## Pipeline de assets
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /**
  * Lightweight mobile-friendly edge detection approximating Unity EdgeDetectionFeature
@@ -18,6 +19,8 @@ const EdgeShader = {
     edgeThickness: { value: 1.0 },
     depthThreshold: { value: 0.01 },
     normalThreshold: { value: 0.4 },
+    /** TEST_JUAN Camera m_BackGroundColor — fill composer clear holes */
+    clearColor: { value: new THREE.Color(0x314c79) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -30,6 +33,7 @@ const EdgeShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 resolution;
     uniform vec3 edgeColor;
+    uniform vec3 clearColor;
     uniform float edgeIntensity;
     uniform float edgeThickness;
     varying vec2 vUv;
@@ -42,6 +46,11 @@ const EdgeShader = {
       vec2 texel = edgeThickness / resolution;
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = luma(c);
+      // HalfFloat composer clears can land as 0 — restore Unity camera clear
+      if (l < 0.004) {
+        c = clearColor;
+        l = luma(c);
+      }
 
       float tl = luma(texture2D(tDiffuse, vUv + texel * vec2(-1.0,  1.0)).rgb);
       float t  = luma(texture2D(tDiffuse, vUv + texel * vec2( 0.0,  1.0)).rgb);
@@ -65,18 +74,35 @@ const EdgeShader = {
 export class EdgeDetectionPipeline {
   readonly composer: EffectComposer;
   private readonly edgePass: ShaderPass;
+  private readonly renderPass: RenderPass;
   enabled = true;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
+    clearColor?: THREE.Color,
   ) {
     this.composer = new EffectComposer(renderer);
-    this.composer.addPass(new RenderPass(scene, camera));
+    this.renderPass = new RenderPass(scene, camera);
+    if (clearColor) {
+      this.renderPass.clearColor = clearColor.clone();
+      this.renderPass.clearAlpha = 1;
+      this.renderPass.clear = true;
+    }
+    this.composer.addPass(this.renderPass);
     this.edgePass = new ShaderPass(EdgeShader);
     this.composer.addPass(this.edgePass);
+    // Required with renderer.outputColorSpace = SRGBColorSpace — without this,
+    // HalfFloat composer RTs display near-black clears / crushed Unity sky.
+    this.composer.addPass(new OutputPass());
     this.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  }
+
+  setClearColor(color: THREE.Color): void {
+    this.renderPass.clearColor = color.clone();
+    this.renderPass.clearAlpha = 1;
+    this.edgePass.uniforms.clearColor.value = color.clone();
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {
@@ -92,10 +118,9 @@ export class EdgeDetectionPipeline {
   }
 
   render(): void {
-    if (this.enabled) this.composer.render();
-    else {
-      // caller should render normally; keep API simple
-      this.composer.render();
+    if (this.renderPass.clearColor) {
+      this.renderer.setClearColor(this.renderPass.clearColor as THREE.Color, 1);
     }
+    this.composer.render();
   }
 }
