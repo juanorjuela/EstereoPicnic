@@ -5,7 +5,9 @@ import type { AudioManager } from './AudioManager';
 import type { GroundSampler } from './GroundSampler';
 
 /**
- * Third-person walk/jump with Mixamo clips + ground-follow on hills.
+ * PLAYER_CONTROLLER as in TEST_JUAN.unity:
+ * walkSpeed 3, runSpeed 12, jumpHeight 9, gravityMultiplier 3, rotationSmoothSpeed 30.
+ * CharacterController height 2, radius 0.2.
  */
 export class PlayerController {
   readonly root = new THREE.Group();
@@ -13,17 +15,18 @@ export class PlayerController {
   readonly quaternion = this.root.quaternion;
 
   private readonly model: THREE.Object3D;
-  private readonly modelBaseY: number;
   private mixer: THREE.AnimationMixer | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
   private currentAction: string | null = null;
   private velocityY = 0;
   private grounded = true;
-  private readonly walkSpeed = 5.5;
-  private readonly runSpeed = 9.5;
-  private readonly jumpHeight = 1.5;
-  private readonly gravity = -9.81 * 2;
-  private readonly height = 1.7;
+  /** Scene overrides (not script defaults). */
+  private readonly walkSpeed = 3;
+  private readonly runSpeed = 12;
+  private readonly jumpHeight = 9;
+  private readonly gravityMultiplier = 3;
+  private readonly rotationSmooth = 30;
+  private readonly gravity = -9.81 * 3;
   private groundSampler: GroundSampler | null = null;
   private animReady = false;
 
@@ -36,15 +39,14 @@ export class PlayerController {
     this.root.name = 'Player';
     this.model = assets.cloneCharacter('player');
 
+    // Unity player localScale (1,1,1); CharacterController height 2 → normalize mesh to ~2m
     const box = new THREE.Box3().setFromObject(this.model);
     const size = new THREE.Vector3();
     box.getSize(size);
-    const targetH = 1.7;
+    const targetH = 2.0;
     const s = size.y > 0.01 ? targetH / size.y : 1;
     this.model.scale.setScalar(s);
-    // Feet on root origin
-    this.modelBaseY = -box.min.y * s;
-    this.model.position.set(0, this.modelBaseY, 0);
+    this.model.position.set(0, -box.min.y * s, 0);
     this.model.traverse((c) => {
       const m = c as THREE.Mesh;
       if (m.isMesh) m.frustumCulled = false;
@@ -64,7 +66,6 @@ export class PlayerController {
       }
     }
     this.animReady = bound > 0;
-    console.info(`[Player] Mixamo clips bound: ${bound}/${Object.keys(assets.animations).length}`);
     if (this.animReady) this.play('Idle');
   }
 
@@ -86,6 +87,7 @@ export class PlayerController {
     const inputMag = Math.hypot(move.x, move.y);
 
     if (this.grounded && this.input.consumeJump()) {
+      // Unity: sqrt(2 * jumpHeight * |g| * gravityMultiplier) with g already * multiplier in integrate
       this.velocityY = Math.sqrt(2 * this.jumpHeight * Math.abs(this.gravity));
       this.grounded = false;
       this.audio.playJump();
@@ -102,14 +104,14 @@ export class PlayerController {
       .addScaledVector(camR, move.x);
     if (dir.lengthSq() > 1e-6) dir.normalize();
 
+    // Unity: sprint only when Shift; on touch, stick magnitude > 0.85 ≈ run
     const sprint = inputMag > 0.85;
     const speed = inputMag < 0.001 ? 0 : sprint ? this.runSpeed : this.walkSpeed;
 
     this.root.position.x += dir.x * speed * dt;
     this.root.position.z += dir.z * speed * dt;
 
-    // --- Ground follow (priority A) ---
-    const sampleY = this.groundSampler?.sample(this.root.position.x, this.root.position.z) ?? 0;
+    const sampleY = this.groundSampler?.sample(this.root.position.x, this.root.position.z);
     const groundY = sampleY ?? 0;
 
     this.velocityY += this.gravity * dt;
@@ -125,7 +127,7 @@ export class PlayerController {
 
     if (dir.lengthSq() > 1e-6) {
       const target = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-      this.root.quaternion.slerp(target, 1 - Math.exp(-10 * dt));
+      this.root.quaternion.slerp(target, 1 - Math.exp(-this.rotationSmooth * dt));
     }
 
     if (this.grounded) {

@@ -12,11 +12,12 @@ const EdgeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     resolution: { value: new THREE.Vector2(1, 1) },
-    edgeColor: { value: new THREE.Color(0x101820) },
-    edgeIntensity: { value: 0.85 },
-    edgeThickness: { value: 1.15 },
-    depthThreshold: { value: 0.04 },
-    normalThreshold: { value: 0.35 },
+    // Mobile_Renderer.asset EdgeDetectionFeature settings (TEST_JUAN / URP Mobile)
+    edgeColor: { value: new THREE.Color(0x000000) },
+    edgeIntensity: { value: 1.0 },
+    edgeThickness: { value: 1.0 },
+    depthThreshold: { value: 0.01 },
+    normalThreshold: { value: 0.4 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -53,9 +54,9 @@ const EdgeShader = {
 
       float gx = -tl - 2.0*lft - bl + tr + 2.0*rgt + br;
       float gy = -tl - 2.0*t - tr + bl + 2.0*b + br;
-      float edge = smoothstep(0.08, 0.45, sqrt(gx*gx + gy*gy));
-
-      vec3 outCol = mix(c, edgeColor, edge * edgeIntensity);
+      // Thickness scales Sobel kernel like Unity edgeThickness
+      float edge = smoothstep(0.05, 0.35, sqrt(gx*gx + gy*gy));
+      vec3 outCol = mix(c, edgeColor, clamp(edge * edgeIntensity, 0.0, 1.0));
       gl_FragColor = vec4(outCol, 1.0);
     }
   `,

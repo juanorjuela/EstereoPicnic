@@ -6,9 +6,14 @@ import { FriendSystem } from './systems/FriendSystem';
 import { InputSystem } from './systems/Input';
 import { AudioManager } from './systems/AudioManager';
 import { GroundSampler } from './systems/GroundSampler';
+import { UnityCameraFollower } from './systems/UnityCamera';
 import { EdgeDetectionPipeline } from './post/EdgeDetection';
 import { unityToThreePosition } from './systems/unityMath';
 
+/** TEST_JUAN.unity camera clear / ambient (RenderSettings + Camera). */
+const UNITY_BG = new THREE.Color().setRGB(0.19215687, 0.3019608, 0.4745098);
+const UNITY_AMB_SKY = new THREE.Color().setRGB(0.212, 0.227, 0.259);
+const UNITY_AMB_GROUND = new THREE.Color().setRGB(0.047, 0.043, 0.035);
 export class Experience {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -18,6 +23,7 @@ export class Experience {
   private readonly input = new InputSystem();
   private readonly audio = new AudioManager();
   private readonly ground = new GroundSampler();
+  private unityCam!: UnityCameraFollower;
   private tiler!: WorldTiler;
   private player!: PlayerController;
   private friends!: FriendSystem;
@@ -27,8 +33,6 @@ export class Experience {
   private fps = 0;
   private frames = 0;
   private fpsAccum = 0;
-  private readonly camOffset = new THREE.Vector3(0, 3.2, 6.5);
-  private readonly lookOffset = new THREE.Vector3(0, 1.4, 0);
   private readonly perfEl: HTMLElement;
   private lastGroundRefresh = 0;
   private baseGround: THREE.Mesh | null = null;
@@ -46,6 +50,14 @@ export class Experience {
   private lastCell = { x: 0, z: 0 };
   private didJump = false;
 
+  /**
+   * Mobile compromises (only when required). Listed for Juan:
+   * - WorldTiler radiusInTiles: Unity=3 (7×7); we use 2 (5×5) while headless e2e sits ~20 FPS.
+   * - pixelRatio capped at 1.75 (Unity Mobile_RPAsset renderScale 0.8).
+   * - Outline is luma-Sobel approx of depth+normals EdgeDetectionFeature (no MRT depth/normal on all mobiles).
+   * - Default Unity procedural skybox → solid Camera.backgroundColor (CIELO/CustomSkybox not active in TEST_JUAN).
+   * - Directional Light GameObject is inactive in TEST_JUAN; we keep a very soft fill only so Unlit atlas reads, intensity << Unity sun.
+   */
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
@@ -55,13 +67,12 @@ export class Experience {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // Unlit look: no tone mapping darkening
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 220);
-    this.camera.position.copy(this.camOffset);
+    this.camera = new THREE.PerspectiveCamera(56.9, window.innerWidth / window.innerHeight, 0.1, 600);
     this.audio.attach(this.camera);
+    this.unityCam = new UnityCameraFollower(this.camera);
 
     this.perfEl = document.querySelector('#perf')!;
     window.addEventListener('resize', this.onResize);
@@ -72,16 +83,20 @@ export class Experience {
     await this.assets.load(onProgress);
     await this.audio.load();
 
-    this.scene.background = new THREE.Color('#8fd3ea');
-    this.scene.fog = new THREE.Fog('#9ad8ec', 80, 160);
+    // Fog OFF in TEST_JUAN (m_Fog: 0). Background = Camera m_BackGroundColor.
+    this.scene.background = UNITY_BG.clone();
+    this.scene.fog = null;
 
-    // Minimal ambient only — materials are MeshBasicMaterial (Unity Unlit)
-    const amb = new THREE.AmbientLight(0xffffff, 1);
-    this.scene.add(amb);
+    // Ambient from RenderSettings (AmbientMode Skybox/trilight approximated)
+    const hemi = new THREE.HemisphereLight(UNITY_AMB_SKY, UNITY_AMB_GROUND, 1.0);
+    this.scene.add(hemi);
+    // Directional Light GO is inactive in scene — omit hard sun. Tiny fill only for atlas readability.
+    const fill = new THREE.AmbientLight(0xffffff, 0.35);
+    this.scene.add(fill);
 
     const groundMat =
       this.assets.floorUnlit?.clone() ??
-      new THREE.MeshBasicMaterial({ color: 0x7dcf6a, map: this.assets.floorTexture });
+      new THREE.MeshBasicMaterial({ color: 0xffffff, map: this.assets.floorTexture });
     if (groundMat.map) {
       groundMat.map = groundMat.map.clone();
       groundMat.map.wrapS = groundMat.map.wrapT = THREE.RepeatWrapping;
@@ -97,7 +112,9 @@ export class Experience {
     this.friends = new FriendSystem(this.assets);
     this.friends.setGroundSampler(this.ground);
     this.tiler = new WorldTiler(this.assets, () => undefined);
+    // Compromise: radius 2 vs Unity 3 — see constructor doc.
     this.tiler.radiusInTiles = 2;
+    this.tiler.tileSize = 40;
     this.scene.add(this.tiler.group);
     this.scene.add(this.friends.group);
 
@@ -110,14 +127,18 @@ export class Experience {
     this.scene.add(this.player.root);
 
     this.edges = new EdgeDetectionPipeline(this.renderer, this.scene, this.camera);
-    this.addHorizonRing();
 
     this.tiler.update(this.player.position);
     this.refreshGround();
+    // Match Unity spawn height hint: sample ground (scene had y=7.06 on hills)
+    const gy = this.ground.sample(0, 0) ?? 0;
+    this.player.position.set(0, gy, 0);
+    this.unityCam.initBehind(this.player.root);
+
     for (const marker of this.tiler.collectNewFriendMarkers()) {
       this.friends.spawnMarker(marker.pos, marker.key, marker.rotation);
     }
-    // Demo amigo near a hill on the first island
+    // Ensure at least one dancing amigo near spawn for the demo
     this.friends.spawnMarker(new THREE.Vector3(4.5, 0, -3.5), 'demo:spawn-friend');
   }
 
@@ -147,11 +168,10 @@ export class Experience {
     this.refreshGround();
   }
 
-  /** Place player on the highest nearby hill sample for screenshots. */
   teleportOntoNearestHill(): { x: number; y: number; z: number } | null {
     let best: { x: number; y: number; z: number } | null = null;
-    for (let x = -18; x <= 18; x += 2) {
-      for (let z = -18; z <= 18; z += 2) {
+    for (let x = -18; x <= 18; x += 1.5) {
+      for (let z = -18; z <= 18; z += 1.5) {
         const y = this.ground.sample(x, z);
         if (y == null) continue;
         if (!best || y > best.y) best = { x, y, z };
@@ -161,17 +181,12 @@ export class Experience {
     return best;
   }
 
-  /**
-   * Rebuild a single island at origin with yaw locked for Unity layout comparison.
-   * Returns YAML prop positions converted to Three space for overlay checks.
-   */
   prepareIslandLayoutCheck(templateName = 'Hills_Collection_01'): {
     props: { prefab: string; position: number[] }[];
   } {
     this.tiler.lockIslandYaw = true;
     this.tiler.spawnVerificationIsland(templateName);
     this.refreshGround();
-    // Top-down orthographic-ish view for layout comparison screenshots
     this.camera.position.set(0, 55, 0.01);
     this.camera.near = 0.5;
     this.camera.far = 200;
@@ -187,11 +202,12 @@ export class Experience {
     };
   }
 
-  /** Restore third-person camera after layout check. */
   restoreGameplayCamera(): void {
     this.tiler.lockIslandYaw = false;
     this.camera.near = 0.1;
-    this.camera.far = 220;
+    this.camera.far = 600;
+    this.camera.fov = 56.9;
+    this.unityCam.initBehind(this.player.root);
   }
 
   getSnapshot() {
@@ -231,10 +247,7 @@ export class Experience {
     this.player.update(dt);
     this.tiler.update(this.player.position);
     this.tiler.updateAnimated(dt);
-    if (this.tiler.stats.totalSpawned !== tilesBefore) {
-      this.refreshGround();
-    }
-    // Periodic refresh (tile yaw etc.)
+    if (this.tiler.stats.totalSpawned !== tilesBefore) this.refreshGround();
     this.lastGroundRefresh += dt;
     if (this.lastGroundRefresh > 1.0) {
       this.refreshGround();
@@ -246,7 +259,7 @@ export class Experience {
     }
     this.friends.update(dt, this.player.position, this.player.quaternion);
 
-    this.updateCamera(dt);
+    this.unityCam.update(dt, this.player.root);
     this.edges.render();
 
     const cellX = Math.floor(this.player.position.x / this.tiler.tileSize + 0.5);
@@ -271,52 +284,10 @@ export class Experience {
     }
   };
 
-  private updateCamera(dt: number): void {
-    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.player.quaternion);
-    forward.y = 0;
-    if (forward.lengthSq() < 1e-6) forward.set(0, 0, 1);
-    forward.normalize();
-
-    const desired = this.player.position
-      .clone()
-      .add(new THREE.Vector3(0, this.camOffset.y, 0))
-      .addScaledVector(forward, -this.camOffset.z);
-
-    this.camera.position.lerp(desired, 1 - Math.exp(-4 * dt));
-    const lookAt = this.player.position.clone().add(this.lookOffset);
-    this.camera.lookAt(lookAt);
-
-    const aspect = window.innerWidth / window.innerHeight;
-    this.camera.fov = aspect < 1 ? 58 : 50;
-    this.camera.aspect = aspect;
-    this.camera.updateProjectionMatrix();
-  }
-
-  private addHorizonRing(): void {
-    const ring = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x5fae6a });
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const mound = new THREE.Mesh(
-        new THREE.ConeGeometry(8 + (i % 3) * 2, 6 + (i % 4), 5),
-        mat,
-      );
-      mound.position.set(Math.cos(ang) * 90, 2, Math.sin(ang) * 90);
-      ring.add(mound);
-    }
-    const sun = new THREE.Mesh(
-      new THREE.CircleGeometry(10, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffe066 }),
-    );
-    sun.position.set(-40, 35, -70);
-    ring.add(sun);
-    this.scene.add(ring);
-  }
-
   private onResize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.camera.aspect = w / h;
+    this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(w, h, false);

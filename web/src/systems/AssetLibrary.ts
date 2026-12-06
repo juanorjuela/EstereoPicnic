@@ -297,20 +297,10 @@ export class AssetLibrary {
     });
   }
 
-  /** Keep feet planted: drop hips XZ translation (root motion) from Mixamo clips. */
+  /** Keep feet planted: remove hips translation (root motion X/Y/Z) from Mixamo clips. */
   private stripRootMotionXZ(clip: THREE.AnimationClip): THREE.AnimationClip {
-    clip.tracks = clip.tracks.map((track) => {
-      if (!/\bHips\.position$/.test(track.name) && !/\bmixamorig:Hips\.position$/.test(track.name)) {
-        return track;
-      }
-      const t = track.clone();
-      const values = t.values;
-      for (let i = 0; i < values.length; i += 3) {
-        values[i] = 0; // x
-        values[i + 2] = 0; // z
-        // keep y
-      }
-      return t;
+    clip.tracks = clip.tracks.filter((track) => {
+      return !/Hips\.position$/.test(track.name);
     });
     return clip;
   }
