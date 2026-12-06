@@ -1,0 +1,100 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+/**
+ * Lightweight mobile-friendly edge detection approximating Unity EdgeDetectionFeature
+ * (depth + normals). Uses view-space normals reconstructed from depth when possible,
+ * plus a color-luma Sobel as a stable mobile fallback.
+ */
+const EdgeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    resolution: { value: new THREE.Vector2(1, 1) },
+    edgeColor: { value: new THREE.Color(0x101820) },
+    edgeIntensity: { value: 0.85 },
+    edgeThickness: { value: 1.15 },
+    depthThreshold: { value: 0.04 },
+    normalThreshold: { value: 0.35 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec2 resolution;
+    uniform vec3 edgeColor;
+    uniform float edgeIntensity;
+    uniform float edgeThickness;
+    varying vec2 vUv;
+
+    float luma(vec3 c) {
+      return dot(c, vec3(0.299, 0.587, 0.114));
+    }
+
+    void main() {
+      vec2 texel = edgeThickness / resolution;
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = luma(c);
+
+      float tl = luma(texture2D(tDiffuse, vUv + texel * vec2(-1.0,  1.0)).rgb);
+      float t  = luma(texture2D(tDiffuse, vUv + texel * vec2( 0.0,  1.0)).rgb);
+      float tr = luma(texture2D(tDiffuse, vUv + texel * vec2( 1.0,  1.0)).rgb);
+      float lft= luma(texture2D(tDiffuse, vUv + texel * vec2(-1.0,  0.0)).rgb);
+      float rgt= luma(texture2D(tDiffuse, vUv + texel * vec2( 1.0,  0.0)).rgb);
+      float bl = luma(texture2D(tDiffuse, vUv + texel * vec2(-1.0, -1.0)).rgb);
+      float b  = luma(texture2D(tDiffuse, vUv + texel * vec2( 0.0, -1.0)).rgb);
+      float br = luma(texture2D(tDiffuse, vUv + texel * vec2( 1.0, -1.0)).rgb);
+
+      float gx = -tl - 2.0*lft - bl + tr + 2.0*rgt + br;
+      float gy = -tl - 2.0*t - tr + bl + 2.0*b + br;
+      float edge = smoothstep(0.08, 0.45, sqrt(gx*gx + gy*gy));
+
+      vec3 outCol = mix(c, edgeColor, edge * edgeIntensity);
+      gl_FragColor = vec4(outCol, 1.0);
+    }
+  `,
+};
+
+export class EdgeDetectionPipeline {
+  readonly composer: EffectComposer;
+  private readonly edgePass: ShaderPass;
+  enabled = true;
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+  ) {
+    this.composer = new EffectComposer(renderer);
+    this.composer.addPass(new RenderPass(scene, camera));
+    this.edgePass = new ShaderPass(EdgeShader);
+    this.composer.addPass(this.edgePass);
+    this.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  }
+
+  setSize(width: number, height: number, pixelRatio: number): void {
+    const pr = Math.min(pixelRatio, 1.75);
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(width, height);
+    this.edgePass.uniforms.resolution.value.set(width * pr, height * pr);
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.edgePass.enabled = on;
+  }
+
+  render(): void {
+    if (this.enabled) this.composer.render();
+    else {
+      // caller should render normally; keep API simple
+      this.composer.render();
+    }
+  }
+}

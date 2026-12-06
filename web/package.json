@@ -1,0 +1,24 @@
+{
+  "name": "umd-webgl-movil",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Private mobile WebGL demo of Un Mundo Distinto / Festival Estéreo Picnic experience",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test:e2e": "playwright test",
+    "assets:convert": "bash scripts/convert-assets.sh",
+    "assets:islands": "python3 scripts/parse-islands.py"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/three": "^0.170.0",
+    "typescript": "~5.6.3",
+    "vite": "^6.0.3"
+  }
+}
