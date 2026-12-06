@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { AssetLibrary } from './AssetLibrary';
+import type { GroundSampler } from './GroundSampler';
+import { unityToThreeQuaternion } from './unityMath';
 
 const TIPS = [
   'Tip 1: Cuidá el agua, cada gota cuenta.',
@@ -13,13 +15,12 @@ type Friend = {
   collected: boolean;
   noise: THREE.Vector3;
   mixer: THREE.AnimationMixer | null;
-  idle: THREE.AnimationAction | null;
+  dance: THREE.AnimationAction | null;
   walk: THREE.AnimationAction | null;
 };
 
 /**
- * Amigos mechanic from FriendManager / FriendNPC:
- * approach → tip bubble + join formation + counter.
+ * NPCs dance on puntos ecológicos until collected, then follow in formation.
  */
 export class FriendSystem {
   readonly group = new THREE.Group();
@@ -27,11 +28,13 @@ export class FriendSystem {
   private readonly friends: Friend[] = [];
   private readonly activeFollowers: Friend[] = [];
   private readonly maxVisible = 30;
-  private readonly collectRadius = 2.2;
+  private readonly collectRadius = 2.4;
   private tipEl: HTMLElement;
   private countEl: HTMLElement;
   private tipTimer = 0;
   private readonly claimedKeys = new Set<string>();
+  private ground: GroundSampler | null = null;
+  private danceIndex = 0;
 
   constructor(private readonly assets: AssetLibrary) {
     this.group.name = 'Friends';
@@ -39,41 +42,58 @@ export class FriendSystem {
     this.countEl = document.querySelector('#friend-count')!;
   }
 
-  spawnMarker(worldPos: THREE.Vector3, key: string): void {
+  setGroundSampler(sampler: GroundSampler): void {
+    this.ground = sampler;
+  }
+
+  spawnMarker(
+    worldPos: THREE.Vector3,
+    key: string,
+    rotation: [number, number, number, number] = [0, 0, 0, 1],
+  ): void {
     const spawnKey = `${key}:${worldPos.x.toFixed(1)},${worldPos.z.toFixed(1)}`;
     if (this.claimedKeys.has(spawnKey)) return;
     this.claimedKeys.add(spawnKey);
 
     const root = new THREE.Group();
-    root.position.copy(worldPos);
-    root.position.y = 0;
-    const model = this.assets.friendModel!.clone(true);
+    const gy = this.ground?.sample(worldPos.x, worldPos.z) ?? worldPos.y;
+    root.position.set(worldPos.x, gy ?? 0, worldPos.z);
+    unityToThreeQuaternion(rotation[0], rotation[1], rotation[2], rotation[3], root.quaternion);
+
+    // Optional punto ecológico platform under the NPC
+    const punto = this.assets.cloneProp('puntoecologico_1');
+    if (punto) {
+      punto.position.set(0, 0.02, 0);
+      punto.scale.setScalar(1);
+      root.add(punto);
+    }
+
+    const model = this.assets.cloneCharacter('friend');
     const box = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
     box.getSize(size);
-    const s = size.y > 0.01 ? 1.6 / size.y : 1;
+    const s = size.y > 0.01 ? 1.65 / size.y : 1;
     model.scale.setScalar(s);
-    model.position.set(0, -box.min.y * s, 0);
+    // Feet on platform (slightly above ground mesh)
+    const footLift = 0.05;
+    model.position.set(0, -box.min.y * s + footLift, 0);
     model.traverse((c) => {
       const m = c as THREE.Mesh;
-      if (!m.isMesh) return;
-      m.frustumCulled = false;
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      for (const mat of mats) {
-        const std = mat as THREE.MeshStandardMaterial;
-        if (!std.map) std.color = new THREE.Color('#c8e09a');
-        std.needsUpdate = true;
-      }
+      if (m.isMesh) m.frustumCulled = false;
     });
     root.add(model);
 
-    let mixer: THREE.AnimationMixer | null = null;
-    let idle: THREE.AnimationAction | null = null;
+    const mixer = new THREE.AnimationMixer(model);
+    let dance: THREE.AnimationAction | null = null;
     let walk: THREE.AnimationAction | null = null;
-    mixer = new THREE.AnimationMixer(model);
-    if (this.assets.animations.Idle) {
-      idle = mixer.clipAction(this.assets.animations.Idle);
-      idle.play();
+
+    const clips = this.assets.danceClips;
+    if (clips.length) {
+      const clip = clips[this.danceIndex % clips.length]!;
+      this.danceIndex++;
+      dance = mixer.clipAction(clip);
+      dance.setLoop(THREE.LoopRepeat, Infinity);
+      dance.play();
     }
     if (this.assets.animations.Walk) {
       walk = mixer.clipAction(this.assets.animations.Walk);
@@ -85,7 +105,7 @@ export class FriendSystem {
       collected: false,
       noise: new THREE.Vector3((Math.random() * 2 - 1) * 0.4, 0, (Math.random() * 2 - 1) * 0.4),
       mixer,
-      idle,
+      dance,
       walk,
     });
     this.group.add(root);
@@ -100,10 +120,11 @@ export class FriendSystem {
     for (const friend of this.friends) {
       friend.mixer?.update(dt);
       if (!friend.collected) {
+        // Keep dancing NPCs glued to ground / hill surface
+        const gy = this.ground?.sample(friend.root.position.x, friend.root.position.z);
+        if (gy != null) friend.root.position.y = gy;
         const dist = friend.root.position.distanceTo(playerPos);
-        if (dist < this.collectRadius) {
-          this.collect(friend);
-        }
+        if (dist < this.collectRadius) this.collect(friend);
       } else {
         this.follow(friend, dt, playerPos, playerQuat);
       }
@@ -131,8 +152,8 @@ export class FriendSystem {
     this.tipEl.classList.add('visible');
     this.tipTimer = 4.5;
 
-    friend.idle?.fadeOut(0.2);
-    friend.walk?.reset().fadeIn(0.2).play();
+    friend.dance?.fadeOut(0.25);
+    friend.walk?.reset().fadeIn(0.25).play();
   }
 
   private follow(
@@ -160,16 +181,21 @@ export class FriendSystem {
       .addScaledVector(back, followDistance)
       .addScaledVector(right, (col - middle) * 1.0)
       .add(friend.noise);
-    target.y = 0;
+
+    const gy = this.ground?.sample(target.x, target.z);
+    target.y = gy ?? playerPos.y;
 
     const to = target.clone().sub(friend.root.position);
-    to.y = 0;
     const dist = to.length();
     if (dist > 0.3) {
       to.normalize();
-      friend.root.position.addScaledVector(to, Math.min(3 * dt, dist));
-      const look = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), to);
-      friend.root.quaternion.slerp(look, 1 - Math.exp(-10 * dt));
+      friend.root.position.addScaledVector(to, Math.min(3.5 * dt, dist));
+      const flat = new THREE.Vector3(to.x, 0, to.z);
+      if (flat.lengthSq() > 1e-6) {
+        flat.normalize();
+        const look = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), flat);
+        friend.root.quaternion.slerp(look, 1 - Math.exp(-10 * dt));
+      }
       friend.walk?.setEffectiveWeight(1);
     } else {
       friend.walk?.setEffectiveWeight(0.2);

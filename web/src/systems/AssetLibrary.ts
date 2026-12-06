@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type IslandProp = {
   prefab: string;
@@ -19,6 +20,12 @@ export type IslandTemplate = {
   floorScale: [number, number, number];
   props: IslandProp[];
   friends: IslandFriend[];
+};
+
+type UnityMat = {
+  shaderKind: string;
+  baseColor: [number, number, number, number];
+  baseMap: string | null;
 };
 
 const PROP_FILES: Record<string, string> = {
@@ -49,6 +56,39 @@ const PROP_FILES: Record<string, string> = {
   Tree_02: 'props/Tree_02.glb',
   Tree_03: 'props/Tree_03.glb',
   Single_flower: 'props/Single_flower.glb',
+  puntoecologico_1: 'props/puntoecologico_1.glb',
+};
+
+/** Prefab → Unity material name for unlit color/atlas (from Correct Prefabs / Reworked). */
+const PREFAB_MATERIAL: Record<string, string> = {
+  Hill_01: 'Grass_fixed',
+  Hill_02: 'Grass_fixed',
+  Hill_03: 'Grass_darker',
+  Hill_04: 'Grass_fixed',
+  Flower: 'Texture Atlas',
+  Flower_bunch_01: 'Texture Atlas',
+  Flower_bunch_02: 'Texture Atlas',
+  Flower_bunch_03: 'Texture Atlas',
+  Flower_bunch_04: 'Texture Atlas',
+  Flower_Bunch_05: 'Texture Atlas',
+  Mushroom_Large_01: 'Texture Atlas',
+  Mushroom_Large_02: 'Texture Atlas',
+  Mushroom_Large_03: 'Texture Atlas',
+  Pinwheel_01: 'Texture Atlas',
+  Pinwheel_02: 'Texture Atlas',
+  Pinwheel_03: 'Texture Atlas',
+  Pinwheel_04: 'Texture Atlas',
+  Pinwheel_05: 'Texture Atlas',
+  Shrooms_01: 'Texture Atlas',
+  Shrooms_02: 'Texture Atlas',
+  Shrooms_03: 'Texture Atlas',
+  Shrooms_04: 'Texture Atlas',
+  Shrooms_05: 'Texture Atlas',
+  Tree_01: 'Texture Atlas',
+  Tree_02: 'Texture Atlas',
+  Tree_03: 'Texture Atlas',
+  Single_flower: 'Texture Atlas',
+  puntoecologico_1: 'puntoEcologico',
 };
 
 export class AssetLibrary {
@@ -58,9 +98,12 @@ export class AssetLibrary {
   playerModel: THREE.Group | null = null;
   friendModel: THREE.Group | null = null;
   animations: Record<string, THREE.AnimationClip> = {};
+  danceClips: THREE.AnimationClip[] = [];
   floorTexture: THREE.Texture | null = null;
   atlasTexture: THREE.Texture | null = null;
   skyTexture: THREE.Texture | null = null;
+  materials: Record<string, UnityMat> = {};
+  floorUnlit: THREE.MeshBasicMaterial | null = null;
 
   private readonly gltf = new GLTFLoader();
   private readonly textures = new THREE.TextureLoader();
@@ -71,12 +114,13 @@ export class AssetLibrary {
 
   async load(onProgress: (msg: string) => void): Promise<void> {
     onProgress('Plantillas de islas…');
-    const islands = (await fetch('assets/islands.json').then((r) => r.json())) as Record<
-      string,
-      IslandTemplate
-    >;
+    const [islands, mats] = await Promise.all([
+      fetch('assets/islands.json').then((r) => r.json()) as Promise<Record<string, IslandTemplate>>,
+      fetch('assets/materials.json').then((r) => r.json()) as Promise<Record<string, UnityMat>>,
+    ]);
     Object.assign(this.templates, islands);
     this.islandNames.push(...Object.keys(islands));
+    this.materials = mats;
 
     onProgress('Texturas…');
     const [floor, atlas, sky] = await Promise.all([
@@ -95,54 +139,80 @@ export class AssetLibrary {
 
     this.skyTexture = sky;
     this.skyTexture.colorSpace = THREE.SRGBColorSpace;
-    this.skyTexture.mapping = THREE.EquirectangularReflectionMapping;
+
+    const grass = this.materials['Grass_plane']?.baseColor ?? [1, 1, 1, 1];
+    this.floorUnlit = new THREE.MeshBasicMaterial({
+      map: this.floorTexture,
+      color: new THREE.Color(grass[0], grass[1], grass[2]),
+    });
 
     onProgress('Props del mundo…');
     const needed = new Set<string>();
     for (const t of Object.values(this.templates)) {
       for (const p of t.props) needed.add(p.prefab);
     }
+    needed.add('puntoecologico_1');
     await Promise.all(
       [...needed].map(async (name) => {
         const file = PROP_FILES[name];
         if (!file) return;
-        const obj = await this.loadGltf(`assets/models/${file}`);
-        this.prepareProp(obj, name);
-        this.propPrototypes.set(name, obj);
+        try {
+          const obj = await this.loadGltf(`assets/models/${file}`);
+          this.prepareProp(obj, name);
+          this.propPrototypes.set(name, obj);
+        } catch (e) {
+          console.warn('prop load failed', name, e);
+        }
       }),
     );
 
-    onProgress('Personaje y animaciones…');
-    const [playerGltf, friendGltf, idle, walk, run, jump] = await Promise.all([
+    onProgress('Personaje y animaciones Mixamo…');
+    const [
+      playerGltf,
+      friendGltf,
+      idle,
+      walk,
+      run,
+      jump,
+      dance1,
+      dance2,
+      dance3,
+    ] = await Promise.all([
       this.loadGltfFull('assets/models/chars/female_01.glb'),
       this.loadGltfFull('assets/models/chars/male_01.glb'),
       this.loadGltfFull('assets/models/chars/anim_Idle.glb'),
       this.loadGltfFull('assets/models/chars/anim_Walking.glb'),
       this.loadGltfFull('assets/models/chars/anim_Running.glb'),
       this.loadGltfFull('assets/models/chars/anim_Jumping.glb'),
+      this.loadGltfFull('assets/models/chars/anim_Arms_Hip_Hop_Dance.glb'),
+      this.loadGltfFull('assets/models/chars/anim_Dancing_02.glb'),
+      this.loadGltfFull('assets/models/chars/anim_Rumba_Dancing.glb'),
     ]);
 
     this.playerModel = playerGltf.scene;
-    this.applyAtlas(this.playerModel);
+    this.applyCharacterUnlit(this.playerModel);
     this.friendModel = friendGltf.scene;
-    this.applyAtlas(this.friendModel);
+    this.applyCharacterUnlit(this.friendModel);
 
-    const pick = (g: Awaited<ReturnType<typeof this.loadGltfFull>>, key: string) => {
+    const take = (g: Awaited<ReturnType<typeof this.loadGltfFull>>, key: string) => {
       const clip = g.animations[0];
-      if (clip) {
-        clip.name = key;
-        this.animations[key] = clip;
-      }
+      if (!clip) return;
+      const cleaned = this.stripRootMotionXZ(clip.clone());
+      cleaned.name = key;
+      this.animations[key] = cleaned;
     };
-    // Prefer clips embedded in character if present, else Mixamo anim GLBs
-    if (playerGltf.animations[0]) {
-      playerGltf.animations[0].name = 'Idle';
-      this.animations.Idle = playerGltf.animations[0];
+    take(idle, 'Idle');
+    take(walk, 'Walk');
+    take(run, 'Run');
+    take(jump, 'Jump');
+
+    for (const g of [dance1, dance2, dance3]) {
+      if (g.animations[0]) {
+        const c = this.stripRootMotionXZ(g.animations[0].clone());
+        c.name = g.animations[0].name || 'Dance';
+        this.danceClips.push(c);
+      }
     }
-    pick(idle, 'Idle');
-    pick(walk, 'Walk');
-    pick(run, 'Run');
-    pick(jump, 'Jump');
 
     onProgress('Assets listos');
   }
@@ -153,45 +223,83 @@ export class AssetLibrary {
     return proto.clone(true);
   }
 
+  cloneCharacter(kind: 'player' | 'friend'): THREE.Object3D {
+    const src = kind === 'player' ? this.playerModel! : this.friendModel!;
+    return cloneSkinned(src);
+  }
+
+  /** Make a MeshBasicMaterial from Unity .mat dump (unlit solid / atlas). */
+  makeUnlitForPrefab(prefab: string): THREE.MeshBasicMaterial {
+    const matName = PREFAB_MATERIAL[prefab] || 'Texture Atlas';
+    const um = this.materials[matName];
+    const color = um?.baseColor ?? [1, 1, 1, 1];
+    const wantsAtlas =
+      !um?.baseMap ||
+      /Texture Atlas|Sprites|puntoEcologico|World/i.test(um.baseMap) ||
+      matName.includes('Texture Atlas');
+    const useFloor = /Grass|floor/i.test(matName) || /floor_texture/i.test(um?.baseMap || '');
+    return new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color[0], color[1], color[2]),
+      map: useFloor ? this.floorTexture : wantsAtlas ? this.atlasTexture : null,
+      side: THREE.DoubleSide,
+    });
+  }
+
   private prepareProp(root: THREE.Object3D, name: string): void {
     root.name = name;
+    const unlit = this.makeUnlitForPrefab(name);
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) {
-        const m = mat as THREE.MeshStandardMaterial;
-        if (m.map) {
-          m.map.colorSpace = THREE.SRGBColorSpace;
-          m.map.flipY = false;
-        } else if (this.atlasTexture && /Flower|Shroom|Mushroom|Pinwheel|Tree|Hill/i.test(name)) {
-          m.map = this.atlasTexture;
-          m.needsUpdate = true;
-        }
-        if ('metalness' in m) m.metalness = 0.05;
-        if ('roughness' in m) m.roughness = 0.85;
-        m.side = THREE.DoubleSide;
+      mesh.receiveShadow = true;
+      mesh.material = unlit.clone();
+      // Mark hills for ground raycasts
+      if (/^Hill_/i.test(name)) {
+        mesh.userData.ground = true;
       }
     });
+    root.userData.prefab = name;
+    root.userData.isHill = /^Hill_/i.test(name);
   }
 
-  private applyAtlas(root: THREE.Object3D): void {
+  private applyCharacterUnlit(root: THREE.Object3D): void {
+    const skin = this.materials['Skin']?.baseColor ?? [1, 0.8, 0.7, 1];
+    const clothes = this.materials['Clothes']?.baseColor ?? [0.24, 0.16, 0.6, 1];
+    const hair = this.materials['Hair and Face']?.baseColor ?? [1, 0.28, 0.33, 1];
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const mat of mats) {
-        const m = mat as THREE.MeshStandardMaterial;
-        if (this.atlasTexture) {
-          m.map = this.atlasTexture;
-          m.needsUpdate = true;
-        }
-        if ('metalness' in m) m.metalness = 0.0;
-        if ('roughness' in m) m.roughness = 0.8;
-      }
+      const matName =
+        (Array.isArray(mesh.material) ? mesh.material[0]?.name : mesh.material?.name) || '';
+      const n = `${mesh.name} ${matName}`.toLowerCase();
+      let c = skin;
+      if (/hair|face|head/.test(n)) c = hair;
+      else if (/cloth|body|shirt|pant|shoe/.test(n)) c = clothes;
+      mesh.material = new THREE.MeshBasicMaterial({
+        map: this.atlasTexture,
+        color: this.atlasTexture ? new THREE.Color(1, 1, 1) : new THREE.Color(c[0], c[1], c[2]),
+        side: THREE.DoubleSide,
+      });
     });
+  }
+
+  /** Keep feet planted: drop hips XZ translation (root motion) from Mixamo clips. */
+  private stripRootMotionXZ(clip: THREE.AnimationClip): THREE.AnimationClip {
+    clip.tracks = clip.tracks.map((track) => {
+      if (!/\bHips\.position$/.test(track.name) && !/\bmixamorig:Hips\.position$/.test(track.name)) {
+        return track;
+      }
+      const t = track.clone();
+      const values = t.values;
+      for (let i = 0; i < values.length; i += 3) {
+        values[i] = 0; // x
+        values[i + 2] = 0; // z
+        // keep y
+      }
+      return t;
+    });
+    return clip;
   }
 
   private loadTexture(url: string, flipY: boolean): Promise<THREE.Texture> {

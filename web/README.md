@@ -38,24 +38,30 @@ Abrí en el teléfono (misma red) o con emulación móvil. El audio y el gesto d
 | Outline / edge look | Aproximación Sobel post-proceso (inspirada en `EdgeDetectionFeature`) |
 | Cielo / piso | `CIELO.png` y `floor_texture.png` reducidos a WebP/JPG |
 | Audio | Original no tenía audio en el repo; loop ambient + SFX **procedurales** (ver licencias) |
-| Animaciones Mixamo | Exportadas; si el skeleton no reatacha, hay bob procedural de respaldo |
+| Animaciones Mixamo | Reexportadas con Blender; Idle/Walk/Run/Jump re-bound al personaje |
+| NPCs | Bailan (clips Hip Hop / Rumba / Dancing_*) sobre suelo/punto; altura por raycast |
+| Unlit | `MeshBasicMaterial` con `_BaseColor` / atlas de `.mat` URP Unlit |
 | Anillos lejanos / sol Unity | Simplificados a geometría estilizada |
-| Punto ecológico 53 MB | Omitido del payload inicial |
+| Punto ecológico textura 53 MB | Omitida; mesh ligero si convierte |
 | Partículas Leaves | Omitidas |
+| Ground-follow | Raycast a floors + hills (prioridad A) |
 
 ## Pipeline de assets
 
 ```bash
-npm run assets:convert   # FBX→GLB + texturas + audio + islas
+npm run assets:convert   # Blender FBX→GLB (ejes Unity) + islas + audio
 npm run assets:islands   # solo reparsear prefabs Unity → islands.json
+npm run assets:materials # dump de .mat Unlit/colores → materials.json
 ```
 
 Detalle:
 
-1. **Modelos**: `assimp export` (FBX→GLB) + `gltfpack -c` (EXT_meshopt_compression). El runtime usa `MeshoptDecoder` de Three.js.
+1. **Modelos**: Blender headless (`scripts/blender_fbx_to_glb.py`, `axis_forward=-Z`, `axis_up=Y`, igual que el import FBX de Unity) → GLB, luego `gltfpack -c`. Corrige hills/props que con Assimp quedaban “acostados” (Z-up).
 2. **Texturas**: ImageMagick downscale → WebP/JPG (piso 1024, cielo ≤1024, atlas 1024). No se incluye el PNG de 53.5 MB.
-3. **Islas**: `scripts/parse-islands.py` lee `Assets/Assets/Prefabs/Collections/*.prefab` y escribe `public/assets/islands.json`.
-4. **Audio**: `scripts/generate-audio.py` sintetiza WAV y lo convierte a OGG con ffmpeg.
+3. **Islas**: `scripts/parse-islands.py` lee `Assets/Assets/Prefabs/Collections/*.prefab` y escribe `public/assets/islands.json`. Transforms Unity→Three en `src/systems/unityMath.ts`.
+4. **Materiales**: la mayoría de Reworked usan **URP Unlit** (`guid 650dd952…`); el runtime usa `MeshBasicMaterial` con `_BaseColor` / atlas de `materials.json`.
+5. **Audio**: `scripts/generate-audio.py` sintetiza WAV→OGG.
+6. **Suelo**: raycast hacia abajo sobre floors + hills (`GroundSampler`) para caminar encima de las montañas.
 
 ### Licencias / fuentes de audio
 

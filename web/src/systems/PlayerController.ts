@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { AssetLibrary } from './AssetLibrary';
 import type { InputSystem } from './Input';
 import type { AudioManager } from './AudioManager';
+import type { GroundSampler } from './GroundSampler';
 
 /**
- * Third-person walk/jump approximating PLAYER_CONTROLLER.cs
- * walkSpeed 3, run when stick fully pressed, jumpHeight 1.5.
+ * Third-person walk/jump with Mixamo clips + ground-follow on hills.
  */
 export class PlayerController {
   readonly root = new THREE.Group();
@@ -13,6 +13,7 @@ export class PlayerController {
   readonly quaternion = this.root.quaternion;
 
   private readonly model: THREE.Object3D;
+  private readonly modelBaseY: number;
   private mixer: THREE.AnimationMixer | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
   private currentAction: string | null = null;
@@ -22,8 +23,9 @@ export class PlayerController {
   private readonly runSpeed = 9.5;
   private readonly jumpHeight = 1.5;
   private readonly gravity = -9.81 * 2;
-  private readonly radius = 0.35;
   private readonly height = 1.7;
+  private groundSampler: GroundSampler | null = null;
+  private animReady = false;
 
   constructor(
     assets: AssetLibrary,
@@ -32,43 +34,50 @@ export class PlayerController {
     private readonly getCameraForward: () => THREE.Vector3,
   ) {
     this.root.name = 'Player';
-    this.model = assets.playerModel!.clone(true);
-    // Assimp/Mixamo FBX often imports tiny or odd-oriented; normalize height ~1.7m
+    this.model = assets.cloneCharacter('player');
+
     const box = new THREE.Box3().setFromObject(this.model);
     const size = new THREE.Vector3();
     box.getSize(size);
     const targetH = 1.7;
     const s = size.y > 0.01 ? targetH / size.y : 1;
     this.model.scale.setScalar(s);
-    this.model.position.set(0, -box.min.y * s, 0);
+    // Feet on root origin
+    this.modelBaseY = -box.min.y * s;
+    this.model.position.set(0, this.modelBaseY, 0);
     this.model.traverse((c) => {
       const m = c as THREE.Mesh;
-      if (!m.isMesh) return;
-      m.frustumCulled = false;
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      for (const mat of mats) {
-        const std = mat as THREE.MeshStandardMaterial;
-        if (!std.map) {
-          std.color = new THREE.Color('#f0c8a0');
-        }
-        std.emissive = new THREE.Color('#221100');
-        std.emissiveIntensity = 0.08;
-        std.needsUpdate = true;
-      }
+      if (m.isMesh) m.frustumCulled = false;
     });
     this.root.add(this.model);
 
     this.mixer = new THREE.AnimationMixer(this.model);
+    let bound = 0;
     for (const [name, clip] of Object.entries(assets.animations)) {
       try {
-        // Retarget only if track bones exist on this model; otherwise skip quietly.
         const action = this.mixer.clipAction(clip);
+        action.enabled = true;
         this.actions[name] = action;
-      } catch {
-        // Skeleton mismatch between character and Mixamo clip — skip
+        bound++;
+      } catch (err) {
+        console.warn('[Player] clip bind failed', name, err);
       }
     }
-    if (Object.keys(this.actions).length) this.play('Idle');
+    this.animReady = bound > 0;
+    console.info(`[Player] Mixamo clips bound: ${bound}/${Object.keys(assets.animations).length}`);
+    if (this.animReady) this.play('Idle');
+  }
+
+  setGroundSampler(sampler: GroundSampler): void {
+    this.groundSampler = sampler;
+  }
+
+  get hasAnimations(): boolean {
+    return this.animReady;
+  }
+
+  get currentAnim(): string | null {
+    return this.currentAction;
   }
 
   update(dt: number): void {
@@ -88,7 +97,6 @@ export class PlayerController {
     if (camF.lengthSq() < 1e-6) camF.set(0, 0, -1);
     camF.normalize();
     const camR = new THREE.Vector3().crossVectors(camF, new THREE.Vector3(0, 1, 0)).normalize();
-    // Camera-relative: stick y = forward
     const dir = new THREE.Vector3()
       .addScaledVector(camF, move.y)
       .addScaledVector(camR, move.x);
@@ -100,19 +108,23 @@ export class PlayerController {
     this.root.position.x += dir.x * speed * dt;
     this.root.position.z += dir.z * speed * dt;
 
+    // --- Ground follow (priority A) ---
+    const sampleY = this.groundSampler?.sample(this.root.position.x, this.root.position.z) ?? 0;
+    const groundY = sampleY ?? 0;
+
     this.velocityY += this.gravity * dt;
     this.root.position.y += this.velocityY * dt;
-    if (this.root.position.y <= 0) {
-      this.root.position.y = 0;
+
+    if (this.root.position.y <= groundY) {
+      this.root.position.y = groundY;
       this.velocityY = 0;
       this.grounded = true;
+    } else {
+      this.grounded = false;
     }
 
     if (dir.lengthSq() > 1e-6) {
-      const target = new THREE.Quaternion().setFromUnitVectors(
-        new THREE.Vector3(0, 0, 1),
-        dir,
-      );
+      const target = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
       this.root.quaternion.slerp(target, 1 - Math.exp(-10 * dt));
     }
 
@@ -126,29 +138,22 @@ export class PlayerController {
     this.mixer?.update(dt);
   }
 
-  get collider(): { center: THREE.Vector3; radius: number; height: number } {
-    return {
-      center: this.root.position.clone().add(new THREE.Vector3(0, this.height * 0.5, 0)),
-      radius: this.radius,
-      height: this.height,
-    };
-  }
-
   private play(name: string): void {
     if (this.currentAction === name) return;
     const next = this.actions[name] || this.actions.Idle;
     if (!next) {
-      // Soft procedural bob when clips cannot bind (assimp/Mixamo mismatch).
-      if (name === 'Walk' || name === 'Run') this.model.position.y = Math.sin(performance.now() * 0.02) * 0.04;
-      else this.model.position.y = 0;
       this.currentAction = name;
       return;
     }
     const prev = this.currentAction ? this.actions[this.currentAction] : null;
-    next.reset().fadeIn(0.15).play();
-    if (name === 'Jump') next.setLoop(THREE.LoopOnce, 1);
-    else next.setLoop(THREE.LoopRepeat, Infinity);
-    prev?.fadeOut(0.15);
+    next.reset().setEffectiveWeight(1).fadeIn(0.12).play();
+    if (name === 'Jump') {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    } else {
+      next.setLoop(THREE.LoopRepeat, Infinity);
+    }
+    prev?.fadeOut(0.12);
     this.currentAction = name;
   }
 }

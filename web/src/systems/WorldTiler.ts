@@ -1,36 +1,35 @@
 import * as THREE from 'three';
 import type { AssetLibrary, IslandTemplate } from './AssetLibrary';
+import { applyUnityTransform, unityToThreePosition } from './unityMath';
 
 type CellKey = string;
 
 /**
  * Port of Assets/Scripts/WorldTiler.cs
- * Infinite island tiling around the player with recycle outside Chebyshev radius.
- * Scene TEST_JUAN: tileSize=40, radiusInTiles=3, Hills_Collection_* prefabs.
+ * Infinite island tiling; prop transforms match Unity YAML via unityMath.
  */
 export class WorldTiler {
   readonly group = new THREE.Group();
   tileSize = 40;
   radiusInTiles = 3;
+  /** When true, skip random yaw so island layout matches Unity for verification. */
+  lockIslandYaw = false;
 
   private readonly tiles = new Map<CellKey, THREE.Group>();
   private readonly prefabIndexByCoord = new Map<CellKey, number>();
   private center = new THREE.Vector2(Number.NaN, Number.NaN);
-  private readonly floorMat: THREE.MeshStandardMaterial;
+  private readonly floorMat: THREE.MeshBasicMaterial;
   private totalSpawned = 0;
   private totalDestroyed = 0;
 
   constructor(
     private readonly assets: AssetLibrary,
-    private readonly onFriendMarker: (worldPos: THREE.Vector3, islandKey: string) => void,
+    _onFriendMarker: (worldPos: THREE.Vector3, islandKey: string) => void,
   ) {
     this.group.name = 'WorldTiler';
-    this.floorMat = new THREE.MeshStandardMaterial({
-      map: assets.floorTexture,
-      color: new THREE.Color('#7dcf6a'),
-      roughness: 1,
-      metalness: 0,
-    });
+    this.floorMat =
+      assets.floorUnlit?.clone() ??
+      new THREE.MeshBasicMaterial({ color: 0x7dcf6a });
   }
 
   get stats() {
@@ -43,12 +42,51 @@ export class WorldTiler {
     };
   }
 
+  /** Collect meshes used for ground raycasts (floors + hills). */
+  collectGroundMeshes(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    this.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.userData.ground || mesh.name === 'IslandFloor' || mesh.userData.isFloor) {
+        out.push(mesh);
+      }
+    });
+    return out;
+  }
+
   update(playerPos: THREE.Vector3): void {
     const gx = Math.floor(playerPos.x / this.tileSize + 0.5);
     const gz = Math.floor(playerPos.z / this.tileSize + 0.5);
     if (gx === this.center.x && gz === this.center.y) return;
     this.center.set(gx, gz);
     this.regenerate(gx, gz);
+  }
+
+  clearAllTiles(): void {
+    for (const tile of this.tiles.values()) {
+      this.group.remove(tile);
+      this.disposeObject(tile);
+    }
+    this.tiles.clear();
+    this.prefabIndexByCoord.clear();
+    this.center.set(Number.NaN, Number.NaN);
+  }
+
+  /** Force a specific template at origin with yaw=0 for layout comparison. */
+  spawnVerificationIsland(templateName: string): THREE.Group {
+    const template = this.assets.templates[templateName];
+    if (!template) throw new Error(`Unknown island ${templateName}`);
+    this.clearAllTiles();
+    const tile = this.buildIsland(template, templateName, 0, 0);
+    tile.position.set(0, 0, 0);
+    tile.rotation.set(0, 0, 0);
+    this.group.add(tile);
+    this.tiles.set('0,0', tile);
+    this.prefabIndexByCoord.set('0,0', this.assets.islandNames.indexOf(templateName));
+    this.totalSpawned++;
+    this.center.set(0, 0);
+    return tile;
   }
 
   private regenerate(cx: number, cz: number): void {
@@ -81,9 +119,10 @@ export class WorldTiler {
     const template = this.assets.templates[templateName]!;
     const tile = this.buildIsland(template, templateName, gx, gz);
     tile.position.set(gx * this.tileSize, 0, gz * this.tileSize);
-    // Random 90° yaw like Unity WorldTiler
-    const rotIndex = Math.floor(Math.random() * 4);
-    tile.rotation.y = rotIndex * (Math.PI / 2);
+    if (!this.lockIslandYaw) {
+      const rotIndex = Math.floor(Math.random() * 4);
+      tile.rotation.y = rotIndex * (Math.PI / 2);
+    }
     this.group.add(tile);
     this.tiles.set(key, tile);
     this.prefabIndexByCoord.set(key, prefabIndex);
@@ -94,53 +133,71 @@ export class WorldTiler {
     const root = new THREE.Group();
     root.name = `${name}@${gx},${gz}`;
 
-    // Unity Plane default is 10x10; floorScale ~5 => ~50 world units (tileSize 40 overlaps slightly).
     const [sx, , sz] = template.floorScale;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(10 * sx, 10 * sz), this.floorMat);
+    floor.name = 'IslandFloor';
+    floor.userData.isFloor = true;
+    floor.userData.ground = true;
     floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
     root.add(floor);
 
     for (const prop of template.props) {
       const obj = this.assets.cloneProp(prop.prefab);
       if (!obj) continue;
-      // Unity left-handed → Three right-handed: keep X/Y, flip Z for positions from YAML.
-      obj.position.set(prop.position[0], prop.position[1], -prop.position[2]);
-      obj.quaternion.set(prop.rotation[0], prop.rotation[1], prop.rotation[2], prop.rotation[3]);
-      // Compensate handedness on rotation roughly by conjugating Y
-      obj.scale.set(prop.scale[0], prop.scale[1], prop.scale[2]);
+      applyUnityTransform(obj, prop.position, prop.rotation, prop.scale);
+      if (obj.userData.isHill) {
+        obj.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (m.isMesh) m.userData.ground = true;
+        });
+      }
       root.add(obj);
-
       if (/Pinwheel/i.test(prop.prefab)) {
         obj.userData.spin = 1.2 + Math.random();
       }
     }
 
     for (const friend of template.friends) {
-      const local = new THREE.Vector3(friend.position[0], friend.position[1], -friend.position[2]);
-      // Defer world-space registration after tile transform is applied by caller;
-      // we store local and convert in Experience after add — here notify with grid hint.
+      const local = unityToThreePosition(
+        friend.position[0],
+        friend.position[1],
+        friend.position[2],
+      );
       root.userData.friendLocals = root.userData.friendLocals || [];
       (root.userData.friendLocals as THREE.Vector3[]).push(local);
+      root.userData.friendRots = root.userData.friendRots || [];
+      (root.userData.friendRots as [number, number, number, number][]).push(friend.rotation);
     }
 
-    // After parent transform, Experience will call collectFriendMarkers
     root.userData.islandKey = `${name}:${gx},${gz}`;
     return root;
   }
 
-  collectNewFriendMarkers(): { pos: THREE.Vector3; key: string }[] {
-    const out: { pos: THREE.Vector3; key: string }[] = [];
+  collectNewFriendMarkers(): {
+    pos: THREE.Vector3;
+    key: string;
+    rotation: [number, number, number, number];
+  }[] {
+    const out: {
+      pos: THREE.Vector3;
+      key: string;
+      rotation: [number, number, number, number];
+    }[] = [];
     for (const tile of this.tiles.values()) {
       if (tile.userData.friendsReported) continue;
       const locals = (tile.userData.friendLocals as THREE.Vector3[] | undefined) || [];
+      const rots =
+        (tile.userData.friendRots as [number, number, number, number][] | undefined) || [];
       tile.updateMatrixWorld(true);
-      for (const local of locals) {
+      locals.forEach((local, i) => {
         const world = local.clone();
         tile.localToWorld(world);
-        out.push({ pos: world, key: String(tile.userData.islandKey) });
-        this.onFriendMarker(world, String(tile.userData.islandKey));
-      }
+        out.push({
+          pos: world,
+          key: String(tile.userData.islandKey),
+          rotation: rots[i] ?? [0, 0, 0, 1],
+        });
+      });
       tile.userData.friendsReported = true;
     }
     return out;
@@ -174,7 +231,6 @@ export class WorldTiler {
       const mesh = child as THREE.Mesh;
       if (mesh.isMesh) {
         mesh.geometry?.dispose();
-        // shared materials/textures kept
       }
     });
   }

@@ -9,13 +9,17 @@
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test:e2e": "playwright test",
-    "assets:convert": "bash scripts/convert-assets.sh",
-    "assets:islands": "python3 scripts/parse-islands.py"
+    "assets:convert": "bash scripts/convert-with-blender.sh && python3 scripts/parse-islands.py && python3 scripts/generate-audio.py",
+    "assets:islands": "python3 scripts/parse-islands.py",
+    "assets:materials": "python3 scripts/dump-materials.py"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.49.0",
     "@types/three": "^0.170.0",
     "typescript": "~5.6.3",
