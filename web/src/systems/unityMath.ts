@@ -22,9 +22,14 @@ export function unityToThreeQuaternion(
   w: number,
   out = new THREE.Quaternion(),
 ): THREE.Quaternion {
-  // Mirror through XY (negate Z axis): qx,qy,qz,qw → -qx, -qy, qz, qw is wrong;
-  // correct for LH→RH with Z flip: (-x, y, -z, w).
-  return out.set(-x, y, -z, w).normalize();
+  /**
+   * Props are Assimp Z-up meshes (same as the Unity FBX source). Unity prefab
+   * quaternions already include the FBX importer’s −90° X when needed, so we
+   * apply them as authored. With position Z-flip only, using (x,y,z,w) as-is
+   * matches TEST_JUAN island compositions better than LH→RH quat negation
+   * (which double-flipped Blender-baked Y-up meshes).
+   */
+  return out.set(x, y, z, w).normalize();
 }
 
 export function applyUnityTransform(
@@ -35,6 +40,5 @@ export function applyUnityTransform(
 ): void {
   unityToThreePosition(position[0], position[1], position[2], obj.position);
   unityToThreeQuaternion(rotation[0], rotation[1], rotation[2], rotation[3], obj.quaternion);
-  // Mirror Z scale to keep determinant positive under Z-flip of basis.
   obj.scale.set(scale[0], scale[1], scale[2]);
 }

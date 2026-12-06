@@ -264,21 +264,34 @@ export class AssetLibrary {
   }
 
   private applyCharacterUnlit(root: THREE.Object3D): void {
+    // Exact Unity Unlit _BaseColor values from Old/*.mat (URP Unlit guid 650dd952…)
     const skin = this.materials['Skin']?.baseColor ?? [1, 0.8, 0.7, 1];
-    const clothes = this.materials['Clothes']?.baseColor ?? [0.24, 0.16, 0.6, 1];
-    const hair = this.materials['Hair and Face']?.baseColor ?? [1, 0.28, 0.33, 1];
+    const clothes = this.materials['Clothes']?.baseColor ?? [0.2364455, 0.16233535, 0.6037736, 1];
+    const hair = this.materials['Hair and Face']?.baseColor ?? [1, 0.2783019, 0.3345999, 1];
+    const body = this.materials['Ch46_body_mod']?.baseColor ?? [1, 1, 1, 1];
+    let meshIndex = 0;
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       const matName =
         (Array.isArray(mesh.material) ? mesh.material[0]?.name : mesh.material?.name) || '';
       const n = `${mesh.name} ${matName}`.toLowerCase();
-      let c = skin;
-      if (/hair|face|head/.test(n)) c = hair;
-      else if (/cloth|body|shirt|pant|shoe/.test(n)) c = clothes;
+      let c = body;
+      if (/hair|face|head|brows/.test(n)) c = hair;
+      else if (/skin|arm|leg|hand|foot|body/.test(n)) c = skin;
+      else if (/cloth|shirt|pant|shoe|dress|ch46/.test(n)) c = clothes;
+      else {
+        // Mixamo often has a single skinned mesh — tint clothes/skin by index heuristic
+        c = meshIndex === 0 ? clothes : skin;
+      }
+      meshIndex++;
+      // Prefer solid Unlit colors (readable vs green hills). Keep atlas if clearly textured.
+      const hasMap = !!(Array.isArray(mesh.material)
+        ? (mesh.material[0] as THREE.MeshStandardMaterial)?.map
+        : (mesh.material as THREE.MeshStandardMaterial)?.map);
       mesh.material = new THREE.MeshBasicMaterial({
-        map: this.atlasTexture,
-        color: this.atlasTexture ? new THREE.Color(1, 1, 1) : new THREE.Color(c[0], c[1], c[2]),
+        color: new THREE.Color(c[0], c[1], c[2]),
+        map: hasMap && this.atlasTexture ? this.atlasTexture : null,
         side: THREE.DoubleSide,
       });
     });

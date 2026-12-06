@@ -56,7 +56,9 @@ npm run assets:materials # dump de .mat Unlit/colores → materials.json
 
 Detalle:
 
-1. **Modelos**: Blender headless (`scripts/blender_fbx_to_glb.py`, `axis_forward=-Z`, `axis_up=Y`, igual que el import FBX de Unity) → GLB, luego `gltfpack -c`. Corrige hills/props que con Assimp quedaban “acostados” (Z-up).
+1. **Modelos**:
+   - **Props/hills**: Assimp FBX→GLB (geometría Z-up como el FBX de Unity) + `gltfpack -c`. Las rotaciones del prefab YAML (p. ej. −90° X del importador) se aplican en runtime (`unityMath.ts`) para que queden de pie.
+   - **Personajes/clips Mixamo**: Blender headless (`scripts/blender_fbx_to_glb.py`) para jerarquía limpia y animaciones que sí re-bindean.
 2. **Texturas**: ImageMagick downscale → WebP/JPG (piso 1024, cielo ≤1024, atlas 1024). No se incluye el PNG de 53.5 MB.
 3. **Islas**: `scripts/parse-islands.py` lee `Assets/Assets/Prefabs/Collections/*.prefab` y escribe `public/assets/islands.json`. Transforms Unity→Three en `src/systems/unityMath.ts`.
 4. **Materiales**: la mayoría de Reworked usan **URP Unlit** (`guid 650dd952…`); el runtime usa `MeshBasicMaterial` con `_BaseColor` / atlas de `materials.json`.
