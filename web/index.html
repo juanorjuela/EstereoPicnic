@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#7ec8e3" />
+    <title>Un Mundo Distinto — experiencia WebGL (demo privada)</title>
+    <style>
+      :root {
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --accent: #2f7d4a;
+        --ink: #1a2e22;
+        --panel: rgba(255, 255, 255, 0.82);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+        user-select: none;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        background: #7ec8e3;
+        font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+        color: var(--ink);
+      }
+
+      #app {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+      }
+
+      canvas {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+      }
+
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      #brand {
+        position: absolute;
+        top: calc(12px + var(--safe-top));
+        left: calc(14px + var(--safe-left));
+        right: calc(14px + var(--safe-right));
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      #brand h1 {
+        margin: 0;
+        font-size: clamp(14px, 3.6vw, 20px);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      }
+
+      #brand p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+
+      #friend-counter {
+        background: var(--panel);
+        border: 2px solid var(--ink);
+        border-radius: 14px;
+        padding: 8px 12px;
+        min-width: 96px;
+        text-align: center;
+        font-weight: 700;
+        box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+      }
+
+      #friend-counter span {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        opacity: 0.7;
+      }
+
+      #friend-counter strong {
+        font-size: 22px;
+        line-height: 1.1;
+      }
+
+      #perf {
+        position: absolute;
+        top: calc(64px + var(--safe-top));
+        right: calc(14px + var(--safe-right));
+        background: rgba(0, 0, 0, 0.35);
+        color: #fff;
+        font: 11px/1.3 ui-monospace, monospace;
+        padding: 6px 8px;
+        border-radius: 8px;
+        opacity: 0.85;
+      }
+
+      #tip-bubble {
+        position: absolute;
+        left: 50%;
+        bottom: calc(150px + var(--safe-bottom));
+        transform: translateX(-50%);
+        max-width: min(78vw, 320px);
+        background: #fffdf6;
+        border: 2px solid var(--ink);
+        border-radius: 18px;
+        padding: 12px 14px;
+        box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        text-align: center;
+        font-size: 14px;
+      }
+
+      #tip-bubble.visible {
+        opacity: 1;
+      }
+
+      #controls {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      #joystick-zone {
+        position: absolute;
+        left: calc(18px + var(--safe-left));
+        bottom: calc(24px + var(--safe-bottom));
+        width: 140px;
+        height: 140px;
+        pointer-events: auto;
+      }
+
+      #joystick-base,
+      #joystick-knob {
+        position: absolute;
+        border-radius: 50%;
+      }
+
+      #joystick-base {
+        inset: 10px;
+        background: rgba(255, 255, 255, 0.28);
+        border: 2px solid rgba(26, 46, 34, 0.45);
+      }
+
+      #joystick-knob {
+        width: 56px;
+        height: 56px;
+        left: 42px;
+        top: 42px;
+        background: rgba(47, 125, 74, 0.9);
+        border: 2px solid rgba(26, 46, 34, 0.65);
+        box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+      }
+
+      #jump-btn {
+        position: absolute;
+        right: calc(22px + var(--safe-right));
+        bottom: calc(42px + var(--safe-bottom));
+        width: 78px;
+        height: 78px;
+        border-radius: 50%;
+        border: 2px solid rgba(26, 46, 34, 0.65);
+        background: rgba(255, 196, 61, 0.92);
+        color: var(--ink);
+        font-weight: 800;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        pointer-events: auto;
+        box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
+      }
+
+      #jump-btn:active,
+      #jump-btn.pressed {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+      }
+
+      #loader {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(180deg, #8fd3ea 0%, #b7e4a6 55%, #7bc56a 100%);
+        text-align: center;
+        padding: 24px;
+      }
+
+      #loader.hidden {
+        display: none;
+      }
+
+      #loader h2 {
+        margin: 0 0 8px;
+        font-size: clamp(22px, 6vw, 34px);
+      }
+
+      #loader p {
+        margin: 0 0 18px;
+        max-width: 28ch;
+      }
+
+      #start-btn {
+        pointer-events: auto;
+        touch-action: manipulation;
+        border: 2px solid var(--ink);
+        background: #fff7d6;
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 14px 22px;
+        font-size: 16px;
+        font-weight: 800;
+        box-shadow: 0 5px 0 rgba(0, 0, 0, 0.15);
+      }
+
+      #load-status {
+        margin-top: 14px;
+        font-size: 12px;
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <div id="brand">
+        <div>
+          <h1>Un Mundo Distinto</h1>
+          <p>Experiencia demo WebGL · Estéreo Picnic</p>
+        </div>
+        <div id="friend-counter" aria-live="polite">
+          <span>Amigos</span>
+          <strong id="friend-count">0</strong>
+        </div>
+      </div>
+      <div id="perf" data-testid="perf">FPS --</div>
+      <div id="tip-bubble" data-testid="tip-bubble"></div>
+      <div id="controls">
+        <div id="joystick-zone" data-testid="joystick">
+          <div id="joystick-base"></div>
+          <div id="joystick-knob"></div>
+        </div>
+        <button id="jump-btn" type="button" data-testid="jump" aria-label="Saltar">
+          SALTO
+        </button>
+      </div>
+    </div>
+    <div id="loader">
+      <div>
+        <h2>Un Mundo Distinto</h2>
+        <p>Demo privada móvil. Tocá para empezar la experiencia (audio + pantalla completa).</p>
+        <button id="start-btn" type="button">Empezar experiencia</button>
+        <div id="load-status">Cargando assets…</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
