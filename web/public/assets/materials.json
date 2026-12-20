@@ -1,0 +1,392 @@
+{
+  "Disco": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.9716981,
+      0.9716981,
+      0.9716981,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "Disco_emmision": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.9716981,
+      0.9716981,
+      0.9716981,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "Skybox_Custom": {
+    "shaderKind": "other",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "puntoEcologico": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "punto ecologicoFEP 1.png"
+  },
+  "CIELO": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "CIELO.png"
+  },
+  "World Sprites": {
+    "shaderKind": "other",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "World.png"
+  },
+  "Leaf": {
+    "shaderKind": "other",
+    "baseColor": [
+      0.22352943,
+      0.56078434,
+      0.31764707,
+      1.0
+    ],
+    "baseMap": "Leafe.png"
+  },
+  "Grass_plane": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "floor_texture.png"
+  },
+  "Texture Atlas_bothsides": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Texture Atlas.jpg"
+  },
+  "Grass_fixed": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.8584906,
+      0.8301442,
+      0.8301442,
+      1.0
+    ],
+    "baseMap": "floor_texture.png"
+  },
+  "Facefix": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "floor_texture.png"
+  },
+  "Texture Atlas": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Texture Atlas.jpg"
+  },
+  "Grass_darker": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.745283,
+      0.6784888,
+      0.6784888,
+      1.0
+    ],
+    "baseMap": "floor_texture.png"
+  },
+  "Skin": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.6981132,
+      0.4780714,
+      0.32600567,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "Flower_Pettal": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Flower_Stem": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.22459063,
+      0.46226418,
+      0.2642029,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Ringlete7": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.9882353,
+      0.98039216,
+      0.8784314,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x2.png"
+  },
+  "shroom 3": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.9528302,
+      0.40899786,
+      0.89885205,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Sprites": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Sprites.png"
+  },
+  "Ringlete4": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.25882354,
+      0.7372549,
+      0.39607844,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "Hair and Face": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      0.2783019,
+      0.3345999,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "shroom 1": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.5023504,
+      0.2783019,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Ringlete5": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.3529412,
+      0.7411765,
+      0.99607843,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "Ringlete3": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      0.6039216,
+      0.85882354,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "shroom 2": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.0,
+      1.0,
+      0.5988276,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Sun_Sprite": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.8773585,
+      0.63463646,
+      0.4014329,
+      1.0
+    ],
+    "baseMap": "Sprites.png"
+  },
+  "Ringlete6": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.9882353,
+      0.98039216,
+      0.8784314,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "shroom 4": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.9529412,
+      0.4315949,
+      0.4078431,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Ringlete1": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.9843137,
+      0.4392157,
+      0.19215687,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "Sprites2": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "Sprites.png"
+  },
+  "Clothes": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.2364455,
+      0.16233535,
+      0.6037736,
+      1.0
+    ],
+    "baseMap": null
+  },
+  "shroom": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      0.8803005,
+      1.0,
+      0.0,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "Ringlete2": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      0.84313726,
+      0.19215687,
+      1.0
+    ],
+    "baseMap": "ringlete_text@2x.png"
+  },
+  "Ch46_body_mod": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "character_Albedo.jpg"
+  },
+  "Flower_mid": {
+    "shaderKind": "lit",
+    "baseColor": [
+      0.7264151,
+      0.4175161,
+      0.07195621,
+      1.0
+    ],
+    "baseMap": "Paper_grunge.png"
+  },
+  "RINGLETE": {
+    "shaderKind": "lit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "RINGLETE.jpg"
+  },
+  "floor_texture": {
+    "shaderKind": "unlit",
+    "baseColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "baseMap": "floor_texture.png"
+  },
+  "LiberationSans SDF - Outline": {
+    "shaderKind": "other",
+    "baseColor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "baseMap": "LiberationSans SDF.asset"
+  },
+  "LiberationSans SDF - Drop Shadow": {
+    "shaderKind": "other",
+    "baseColor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "baseMap": "LiberationSans SDF.asset"
+  }
+}
