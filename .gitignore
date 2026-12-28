@@ -102,3 +102,5 @@ $RECYCLE.BIN/
 *.sublime-project
 *.sublime-workspace
 
+Assets/_Recovery/
+Assets/_Recovery.meta
