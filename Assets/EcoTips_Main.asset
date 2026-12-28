@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65a9f5f0af9ea4239a8faa1f57930cf5, type: 3}
+  m_Name: EcoTips_Main
+  m_EditorClassIdentifier: Assembly-CSharp::EcoTipsDatabase
+  tips:
+  - "Apaga las luces que no est\xE9s usando; tu casa y el planeta lo agradecen."
+  - Abre las ventanas y aprovecha la luz natural siempre que puedas.
+  - Cierra la llave mientras te cepillas los dientes o enjabonas los platos.
+  - Reutiliza frascos y envases antes de pensar en botarlos.
+  - 'Separa tus residuos: reciclar empieza desde casa.'
+  - "Compra solo lo que necesitas; menos desperdicio, m\xE1s conciencia."
+  - 'Prefiere productos locales: apoyas tu comunidad y reduces emisiones.'
+  - 'Prefiere productos locales: apoyas tu comunidad y reduces emisiones.'
+  - "Evita los pl\xE1sticos de un solo uso; peque\xF1os cambios hacen gran diferencia."
+  - Lleva tu bolsa reutilizable cada vez que salgas de compras.
+  - "Dona lo que ya no uses; puede ser muy valioso para alguien m\xE1s."
+  - "Usa transporte p\xFAblico, bici o camina cuando sea posible."
+  - "Comparte el carro si vas para el mismo lugar que alguien m\xE1s."
+  - "Respeta los espacios p\xFAblicos como si fueran tu casa."
+  - Recoge siempre tus residuos, incluso si no son tuyos.
+  - "Reduce el volumen del ruido; convivir tambi\xE9n es cuidar."
+  - Apoya emprendimientos sostenibles y responsables.
+  - "Inf\xF3rmate y comparte buenas pr\xE1cticas con otros."
+  - Participa en iniciativas comunitarias de limpieza o reciclaje.
+  - "Cuida el agua y la energ\xEDa tambi\xE9n fuera de casa."
+  - "Recuerda: cada acci\xF3n cuenta, y entre todos hacemos el cambio."
