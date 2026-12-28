@@ -50,17 +50,52 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
       propertyPath: m_Name
-      value: NPCs_1
+      value: NPC_1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4036668017284183120, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_AABB.m_Center.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4036668017284183120, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_AABB.m_Center.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4036668017284183120, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_AABB.m_Center.z
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4036668017284183120, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: f4ed629e3ecacb14ebd882092b087100, type: 2}
     - target: {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_Avatar
+      value: 
+      objectReference: {fileID: 9000000, guid: f48347faaf7ff48f0929417a931b0a14, type: 3}
+    - target: {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
       propertyPath: m_Controller
       value: 
-      objectReference: {fileID: 9100000, guid: e128f0f4d92fc4b21a3415b5ddb2fdc8, type: 2}
-    m_RemovedComponents: []
+      objectReference: {fileID: 9100000, guid: 83dc9a7e618a3490784505fa7ce13f7d, type: 2}
+    - target: {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_WarningMessage
+      value: "\nBinding warning: Some generic clip(s) animate transforms that are
+        already bound by a Humanoid avatar. These transforms can only be changed
+        by Humanoid clips.\n\tTransform 'mixamorig:Hips'\n\tTransform 'mixamorig:LeftFoot'\n\tTransform
+        'mixamorig:LeftHandIndex1'\n\tTransform 'mixamorig:Spine1'\n\tTransform 'mixamorig:LeftToeBase'\n\tTransform
+        'mixamorig:RightArm'\n\tTransform 'mixamorig:LeftLeg'\n\tTransform 'mixamorig:LeftShoulder'\n\tTransform
+        'mixamorig:RightFoot'\n\tTransform 'mixamorig:Head'\n\tand more ...\n\tFrom
+        animation clip 'mixamo.com'\n\tFrom animation clip 'mixamo.com'"
+      objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 1
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 5866666021909216657, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
@@ -79,6 +114,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2229469985337796545}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8721409087122283344}
+    - targetCorrespondingSourceObject: {fileID: 9029950446338618283, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9006688542466576288}
   m_SourcePrefab: {fileID: 100100000, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
 --- !u!4 &1678914218084350018 stripped
 Transform:
@@ -137,7 +178,7 @@ CharacterController:
   m_StepOffset: 0.3
   m_SkinWidth: 0.08
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: 1, z: 0}
 --- !u!114 &2200358893128012804
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -151,15 +192,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FriendNPC
   speechBubbleAnchor: {fileID: 0}
-  animator: {fileID: 0}
-  collectParticles: {fileID: 0}
   ecoTipsDatabase: {fileID: 11400000, guid: 9658c60330ebf48dba3c4ef3f5b03e18, type: 2}
   speechBubblePrefab: {fileID: 7243167453376537607, guid: b93d57bb28f6346678344457cc1e9b25, type: 3}
-  followSpeed: 3
-  stopDistance: 0.3
-  rotationSpeed: 10
-  popupPrefab: {fileID: 6410989977441683481, guid: c6afdb52ab10842f6ac7de00df8ba205, type: 3}
-  popupOffset: {x: 0, y: 2, z: 0}
+  requirePlayerTag: 0
 --- !u!136 &2229469985337796545
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -182,7 +217,56 @@ CapsuleCollider:
   m_Radius: 4
   m_Height: 1
   m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: 1, z: 0}
+--- !u!95 &8721409087122283344
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019692061140542200}
+  m_Enabled: 1
+  m_Avatar: {fileID: 9000000, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+  m_Controller: {fileID: 9100000, guid: 782b4b15bec014d02a1216d6f17ecbdf, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!1 &7896744178650770434 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9029950446338618283, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
+  m_PrefabInstance: {fileID: 1208665556441915305}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &9006688542466576288
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7896744178650770434}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 971b4db21ae774d1c9d2392c367e1ccd, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1001 &8955471401109012322
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -197,7 +281,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 490531590325242802, guid: b93d57bb28f6346678344457cc1e9b25, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.64533
+      value: 1.91
       objectReference: {fileID: 0}
     - target: {fileID: 490531590325242802, guid: b93d57bb28f6346678344457cc1e9b25, type: 3}
       propertyPath: m_LocalPosition.z

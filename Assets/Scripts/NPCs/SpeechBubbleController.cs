@@ -18,8 +18,14 @@ public class SpeechBubbleController : MonoBehaviour
     private Transform targetAnchor;
     private Camera mainCamera;
 
+    private void Awake()
+    {
+        ResolveUiReferencesIfNeeded();
+    }
+
     public void Initialize(Transform anchor, string message)
     {
+        ResolveUiReferencesIfNeeded();
         targetAnchor = anchor;
         if (messageText != null)
         {
@@ -32,6 +38,18 @@ public class SpeechBubbleController : MonoBehaviour
         }
 
         mainCamera = Camera.main;
+    }
+
+    /// <summary>
+    /// Fills missing serialized refs (e.g. duplicate script on child, or broken prefab wiring).
+    /// </summary>
+    private void ResolveUiReferencesIfNeeded()
+    {
+        if (bubbleCanvas == null)
+            bubbleCanvas = GetComponentInChildren<Canvas>(true);
+
+        if (messageText == null)
+            messageText = GetComponentInChildren<TextMeshProUGUI>(true);
     }
 
     private void LateUpdate()

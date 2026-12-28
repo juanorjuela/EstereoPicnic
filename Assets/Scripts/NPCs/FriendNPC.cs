@@ -1,22 +1,17 @@
 using UnityEngine;
 
 /// <summary>
-/// NPC that can show an eco-tip speech bubble and be collected
-/// to follow the player using simple scripted movement.
+/// Minimal NPC interaction:
+/// - Show a random eco tip when player enters trigger.
+/// - Increment global friend counter once per NPC.
+/// - Hide speech bubble when player exits trigger.
 /// </summary>
-[RequireComponent(typeof(CharacterController))]
 public class FriendNPC : MonoBehaviour
 {
-    public enum FriendState
-    {
-        IdleStationary,
-        CollectedFollowing
-    }
+    private const string ProximityChildName = "FriendProximityTrigger";
 
     [Header("References")]
     [SerializeField] private Transform speechBubbleAnchor;
-    [SerializeField] private Animator animator;
-    [SerializeField] private ParticleSystem collectParticles;
 
     [Header("Data")]
     [SerializeField] private EcoTipsDatabase ecoTipsDatabase;
@@ -24,121 +19,156 @@ public class FriendNPC : MonoBehaviour
     [Header("Speech Bubble")]
     [SerializeField] private SpeechBubbleController speechBubblePrefab;
 
-    [Header("Movement Settings")]
-    [Tooltip("Walking speed when following the player.")]
-    [SerializeField] private float followSpeed = 3f;
+    [Header("Detection")]
+    [Tooltip("If true, only objects tagged 'Player' can trigger this NPC.")]
+    [SerializeField] private bool requirePlayerTag = false;
 
-    [Tooltip("Minimum distance to its target slot before stopping.")]
-    [SerializeField] private float stopDistance = 0.3f;
-
-    [Tooltip("Rotation speed when turning to face movement direction.")]
-    [SerializeField] private float rotationSpeed = 10f;
-
-    [Header("Popup")]
-    [Tooltip("Floating text prefab used for '+1 Friend' feedback.")]
-    [SerializeField] private FloatingTextPopup popupPrefab;
-
-    [Tooltip("World offset for the '+1 Friend' popup.")]
-    [SerializeField] private Vector3 popupOffset = new Vector3(0f, 2f, 0f);
-
-    private CharacterController characterController;
     private SpeechBubbleController activeBubble;
-    private FriendState state = FriendState.IdleStationary;
-    private bool hasBeenCollected;
-
-    private static readonly int AnimatorSpeed = Animator.StringToHash("Speed");
+    private bool hasBeenCounted;
 
     private void Awake()
     {
-        characterController = GetComponent<CharacterController>();
-
-        if (animator == null)
-        {
-            animator = GetComponent<Animator>();
-            if (animator == null)
-            {
-                animator = GetComponentInChildren<Animator>();
-            }
-        }
-
         if (speechBubbleAnchor == null)
         {
             speechBubbleAnchor = transform;
         }
+
+        // Unity 3D triggers: at least one colliding object must have a Rigidbody.
+        // CharacterController does NOT count. Static trigger + CharacterController player = no callbacks.
+        // Also: do not add Rigidbody on same GameObject as CharacterController (bad combo).
+        EnsureTriggerPhysicsSetup();
     }
 
-    private void Update()
+    /// <summary>
+    /// Called by <see cref="FriendNPCTriggerRelay"/> on a child, or by Unity on this object if setup allows it.
+    /// </summary>
+    public void NotifyTriggerEnter(Collider other)
     {
-        if (state == FriendState.CollectedFollowing)
-        {
-            HandleFollowing();
-        }
-    }
-
-    private void HandleFollowing()
-    {
-        if (FriendManager.Instance == null)
+        if (!IsPlayer(other))
             return;
 
-        Vector3 targetPos = FriendManager.Instance.GetTargetPosition(this);
-        Vector3 toTarget = targetPos - transform.position;
-        toTarget.y = 0f;
+        ShowSpeechBubble();
 
-        float distance = toTarget.magnitude;
-        Vector3 velocity = Vector3.zero;
-
-        if (distance > stopDistance)
+        if (!hasBeenCounted)
         {
-            Vector3 direction = toTarget.normalized;
-            velocity = direction * followSpeed;
-
-            // Move using CharacterController for basic collision handling.
-            Vector3 movement = velocity * Time.deltaTime;
-            movement.y = Physics.gravity.y * Time.deltaTime;
-            characterController.Move(movement);
-
-            // Rotate towards movement direction.
-            if (direction.sqrMagnitude > 0.001f)
+            hasBeenCounted = true;
+            if (FriendManager.Instance != null)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+                FriendManager.Instance.RegisterFriendCollected();
             }
         }
+    }
 
-        // Update simple walk/idle animation based on horizontal speed.
-        if (animator != null)
+    /// <summary>
+    /// Called by <see cref="FriendNPCTriggerRelay"/> on a child, or by Unity on this object if setup allows it.
+    /// </summary>
+    public void NotifyTriggerExit(Collider other)
+    {
+        if (!IsPlayer(other))
+            return;
+
+        if (activeBubble != null)
         {
-            float speedValue = velocity.magnitude;
-            animator.SetFloat(AnimatorSpeed, speedValue);
+            activeBubble.Hide();
+            activeBubble = null;
         }
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag("Player"))
-            return;
-
-        if (!hasBeenCollected)
-        {
-            ShowSpeechBubble();
-            Collect();
-        }
-        else
-        {
-            // Already a follower: do nothing special.
-        }
+        NotifyTriggerEnter(other);
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (!other.CompareTag("Player"))
+        NotifyTriggerExit(other);
+    }
+
+    /// <summary>
+    /// Ensures trigger messages are delivered when the player uses CharacterController only.
+    /// </summary>
+    private void EnsureTriggerPhysicsSetup()
+    {
+        Collider triggerCol = FindTriggerColliderOnThisObject();
+        if (triggerCol == null)
             return;
 
-        // Close bubble when player leaves range.
-        if (activeBubble != null)
+        bool hasCharacterController = GetComponent<CharacterController>() != null;
+
+        if (hasCharacterController)
         {
-            activeBubble.Hide();
-            activeBubble = null;
+            // Move trigger to child with kinematic Rigidbody; disable original trigger on parent.
+            if (transform.Find(ProximityChildName) != null)
+                return;
+
+            triggerCol.enabled = false;
+
+            GameObject childGo = new GameObject(ProximityChildName);
+            childGo.transform.SetParent(transform, false);
+            childGo.transform.localPosition = Vector3.zero;
+            childGo.transform.localRotation = Quaternion.identity;
+            childGo.transform.localScale = Vector3.one;
+
+            CopyColliderToGameObject(triggerCol, childGo);
+
+            var rb = childGo.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+
+            childGo.AddComponent<FriendNPCTriggerRelay>();
+        }
+        else if (GetComponent<Rigidbody>() == null)
+        {
+            var rb = gameObject.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+        }
+    }
+
+    private Collider FindTriggerColliderOnThisObject()
+    {
+        foreach (var c in GetComponents<Collider>())
+        {
+            if (c != null && c.isTrigger)
+                return c;
+        }
+
+        return null;
+    }
+
+    private static void CopyColliderToGameObject(Collider source, GameObject target)
+    {
+        switch (source)
+        {
+            case SphereCollider sphere:
+            {
+                var d = target.AddComponent<SphereCollider>();
+                d.isTrigger = true;
+                d.center = sphere.center;
+                d.radius = sphere.radius;
+                break;
+            }
+            case CapsuleCollider cap:
+            {
+                var d = target.AddComponent<CapsuleCollider>();
+                d.isTrigger = true;
+                d.center = cap.center;
+                d.radius = cap.radius;
+                d.height = cap.height;
+                d.direction = cap.direction;
+                break;
+            }
+            case BoxCollider box:
+            {
+                var d = target.AddComponent<BoxCollider>();
+                d.isTrigger = true;
+                d.center = box.center;
+                d.size = box.size;
+                break;
+            }
+            default:
+                Debug.LogWarning("[FriendNPC] Unsupported trigger collider type: " + source.GetType().Name);
+                break;
         }
     }
 
@@ -155,7 +185,7 @@ public class FriendNPC : MonoBehaviour
 
         string tip = ecoTipsDatabase.GetRandomTip();
         if (string.IsNullOrEmpty(tip))
-            return;
+            tip = "(Add tips to your EcoTipsDatabase asset.)";
 
         SpeechBubbleController bubbleInstance = Instantiate(
             speechBubblePrefab,
@@ -167,45 +197,17 @@ public class FriendNPC : MonoBehaviour
         activeBubble = bubbleInstance;
     }
 
-    private void Collect()
+    private bool IsPlayer(Collider other)
     {
-        if (hasBeenCollected)
-            return;
+        if (other == null)
+            return false;
 
-        hasBeenCollected = true;
-        state = FriendState.CollectedFollowing;
+        if (requirePlayerTag)
+            return other.CompareTag("Player");
 
-        // Particle burst.
-        if (collectParticles != null)
-        {
-            collectParticles.Play();
-        }
-
-        // +1 Friend popup.
-        if (popupPrefab != null)
-        {
-            Vector3 spawnPos = transform.position + popupOffset;
-            Instantiate(popupPrefab, spawnPos, Quaternion.identity);
-        }
-
-        // Notify manager (handles UI and visible followers).
-        if (FriendManager.Instance != null)
-        {
-            FriendManager.Instance.RegisterCollectedFriend(this);
-        }
-
-        // We keep the speech bubble open until player exits trigger.
-        // After that, OnTriggerExit will close it.
-    }
-
-    /// <summary>
-    /// Called by FriendManager when this friend should no longer be
-    /// an active visible follower (due to maxVisibleFriends).
-    /// The friend stops following and is destroyed for now.
-    /// </summary>
-    public void DespawnFollower()
-    {
-        Destroy(gameObject);
+        // Robust detection for this project:
+        // If tag is not configured, still allow trigger by checking PLAYER_CONTROLLER.
+        return other.GetComponentInParent<PLAYER_CONTROLLER>() != null || other.CompareTag("Player");
     }
 }
 
