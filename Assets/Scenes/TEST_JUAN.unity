@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 853dc85db550847a6b197be5d65c6a5a, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -653,6 +653,69 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ce4d6fe4ec8384b1eb31500bc504f8d3, type: 3}
+--- !u!1 &191683084
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 191683086}
+  - component: {fileID: 191683085}
+  m_Layer: 0
+  m_Name: CloudLayerManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &191683085
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 191683084}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8497e3da75944049a7e92b164997d02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CloudLayerManager
+  useProcedural3DClouds: 1
+  cloudMeshes:
+  - {fileID: -4886738387303259102, guid: d6945aa10c04b46f08a6bde8bf8858c6, type: 3}
+  - {fileID: -6964200969242126018, guid: a17f331c034f14ec69bba517df1387b8, type: 3}
+  - {fileID: -2797650296923234873, guid: bd4def97092dd4fb6a34bc496265591b, type: 3}
+  - {fileID: -8675592352950247600, guid: c107d436a9fb9433486b9ee6a6e8795a, type: 3}
+  - {fileID: 583252535072461372, guid: cc9a73acbffbd441e902f50605bcff12, type: 3}
+  - {fileID: 7661980104077703375, guid: 8296502ad77154d59a495b3f3028783f, type: 3}
+  cloudMaterial: {fileID: 2100000, guid: d8b9eb4cf458e448780739c504595363, type: 2}
+  desktopCloudCount: 110
+  mobileCloudCount: 55
+  minHeight: 20
+  maxHeight: 40
+  centerBandHeight: 28
+  areaSize: 240
+  minWorldWidth: 10
+  maxWorldWidth: 22
+  windSpeed: {x: 1.2, y: 0.4}
+  randomSeed: 2026
+--- !u!4 &191683086
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 191683084}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &263371928
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2320,7 +2383,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -2993,6 +3056,62 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: ce4d6fe4ec8384b1eb31500bc504f8d3, type: 3}
   m_PrefabInstance: {fileID: 2031737531}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1322309461
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1322309463}
+  - component: {fileID: 1322309462}
+  m_Layer: 0
+  m_Name: EcoTipsJournalUI
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1322309462
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1322309461}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e54b8fea6dfa489ea8f691e136abc7d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EcoTipsJournalUI
+  collectedTips: []
+  fontAsset: {fileID: 11400000, guid: 3e6fd85151a774eb0a651cecfb3463d8, type: 2}
+  panelWidth: 460
+  slideDuration: 0.28
+  topMargin: 20
+  leftMargin: 20
+  panelBgColor: {r: 1, g: 1, b: 1, a: 0.97}
+  borderColor: {r: 0.08, g: 0.1, b: 0.12, a: 1}
+  titleColor: {r: 0.08, g: 0.1, b: 0.12, a: 1}
+  bodyTextColor: {r: 0.14, g: 0.17, b: 0.2, a: 1}
+  cardBgColor: {r: 0.95, g: 0.97, b: 0.94, a: 1}
+  badgeColor: {r: 0.18, g: 0.72, b: 0.38, a: 1}
+--- !u!4 &1322309463
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1322309461}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1346779441
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3294,6 +3413,7 @@ MonoBehaviour:
   flowerLifetimeMax: 30
   walkSpawnDistance: 0.8
   positionJitter: 0.3
+  targetFlowerHeight: 0.55
   minScale: 0.8
   maxScale: 1.2
   popDuration: 0.25
@@ -3714,6 +3834,78 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1866845363}
   m_CullTransparentMesh: 1
+--- !u!1 &1941483687
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1941483690}
+  - component: {fileID: 1941483689}
+  - component: {fileID: 1941483688}
+  m_Layer: 0
+  m_Name: BackgroundBlurVolume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1941483688
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941483687}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55126481b1fee49f5a8bf331999135c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BackgroundBlurController
+  globalVolume: {fileID: 1941483689}
+  enableBlur: 1
+  disableOnMobile: 0
+  desktopStart: 55
+  desktopEnd: 160
+  desktopMaxRadius: 0.65
+  mobileStart: 65
+  mobileEnd: 175
+  mobileMaxRadius: 0.5
+  highQualitySampling: 0
+--- !u!114 &1941483689
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941483687}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 1
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: fc9de7fe7e8dc457da3000725558768b, type: 2}
+--- !u!4 &1941483690
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1941483687}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1985932490
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4105,3 +4297,6 @@ SceneRoots:
   - {fileID: 1699376635}
   - {fileID: 1005795853}
   - {fileID: 1707503090}
+  - {fileID: 191683086}
+  - {fileID: 1322309463}
+  - {fileID: 1941483690}
