@@ -27,6 +27,7 @@ public class FlowerBloomManager : MonoBehaviour
     [Header("Walking Bloom")]
     [SerializeField] private float walkSpawnDistance = 0.8f;
     [SerializeField] private float positionJitter = 0.3f;
+    [SerializeField] private float targetFlowerHeight = 0.55f;
     [SerializeField] private float minScale = 0.8f;
     [SerializeField] private float maxScale = 1.2f;
     [SerializeField] private float popDuration = 0.25f;
@@ -49,6 +50,7 @@ public class FlowerBloomManager : MonoBehaviour
         public GameObject Go;
         public Transform Tr;
         public Renderer[] Renderers;
+        public Vector3 BaseNormalizedScale;
         public Vector3 TargetScale;
         public float Age;
         public float Lifetime;
@@ -147,17 +149,36 @@ public class FlowerBloomManager : MonoBehaviour
             GameObject inst = Instantiate(src, poolRoot);
             inst.name = "BloomFlower_" + i;
 
-            // Strip colliders so bloomed flowers are purely visual and never obstruct physics
             var cols = inst.GetComponentsInChildren<Collider>(true);
             for (int c = 0; c < cols.Length; c++)
                 Destroy(cols[c]);
 
             var rends = inst.GetComponentsInChildren<Renderer>(true);
+            Bounds b = new Bounds(inst.transform.position, Vector3.one * 0.5f);
+            bool hasBounds = false;
             for (int r = 0; r < rends.Length; r++)
             {
                 if (rends[r].sharedMaterial != null)
                     rends[r].sharedMaterial.enableInstancing = true;
+
+                if (!hasBounds)
+                {
+                    b = rends[r].bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    b.Encapsulate(rends[r].bounds);
+                }
             }
+
+            // Normalize giant environment flower props into cute ground-level flowers
+            float normFactor = 1f;
+            if (hasBounds && b.size.y > 0.05f)
+            {
+                normFactor = Mathf.Clamp(targetFlowerHeight / b.size.y, 0.04f, 1.8f);
+            }
+            Vector3 normalizedScale = src.transform.localScale * normFactor;
 
             inst.SetActive(false);
 
@@ -166,7 +187,8 @@ public class FlowerBloomManager : MonoBehaviour
                 Go = inst,
                 Tr = inst.transform,
                 Renderers = rends,
-                TargetScale = src.transform.localScale,
+                BaseNormalizedScale = normalizedScale,
+                TargetScale = normalizedScale,
                 Active = false
             };
         }
@@ -222,7 +244,6 @@ public class FlowerBloomManager : MonoBehaviour
 
         float dt = Time.deltaTime;
 
-        // 1) Walking bloom
         if (_player != null)
         {
             Vector3 pPos = _player.transform.position;
@@ -239,7 +260,6 @@ public class FlowerBloomManager : MonoBehaviour
             _lastPlayerPos = pPos;
         }
 
-        // 2) Staggered landing ring spawns
         for (int i = 0; i < _pendingRing.Length; i++)
         {
             if (!_pendingRing[i].Active)
@@ -253,7 +273,6 @@ public class FlowerBloomManager : MonoBehaviour
             }
         }
 
-        // 3) Pop-in (easeOutBack) and shrink-out recycle
         for (int i = 0; i < _pool.Length; i++)
         {
             if (!_pool[i].Active)
@@ -303,8 +322,8 @@ public class FlowerBloomManager : MonoBehaviour
         if (hit.normal.y < minWalkableNormalY)
             return;
 
-        // Avoid spawning on water or non-terrain props tagged Water
-        if (hit.collider != null && (hit.collider.gameObject.layer == 4 || hit.collider.CompareTag("Water")))
+        // Exclude Water layer (layer 4)
+        if (hit.collider != null && hit.collider.gameObject.layer == 4)
             return;
 
         int slot = AcquireSlot();
@@ -313,7 +332,7 @@ public class FlowerBloomManager : MonoBehaviour
 
         ref PooledFlower f = ref _pool[slot];
         float scaleFactor = Random.Range(minScale, maxScale);
-        f.TargetScale = Vector3.one * scaleFactor;
+        f.TargetScale = f.BaseNormalizedScale * scaleFactor;
         f.Tr.position = hit.point;
         Quaternion alignUp = Quaternion.FromToRotation(Vector3.up, hit.normal);
         Quaternion randomSpin = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
@@ -371,7 +390,6 @@ public class FlowerBloomManager : MonoBehaviour
 
     private static float EaseOutBack(float t)
     {
-        // Overshoots to ~1.15 then settles cleanly at 1.0
         const float c1 = 1.95f;
         const float c3 = c1 + 1f;
         float u = t - 1f;
