@@ -2038,7 +2038,7 @@ MonoBehaviour:
   rotationSmoothSpeed: 30
   gravityMultiplier: 3
   enableJump: 1
-  jumpHeight: 9
+  jumpHeight: 10.8
   animator: {fileID: 1826048350}
   useMouseInput: 0
   mouseXSensitivity: 5
