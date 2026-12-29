@@ -25,11 +25,11 @@ public class CloudLayerManager : MonoBehaviour
     [Tooltip("Cloud count on mobile WebGL.")]
     [SerializeField] private int mobileCloudCount = 55;
     [Tooltip("Lowest cloud Y altitude in meters.")]
-    [SerializeField] private float minHeight = 19f;
+    [SerializeField] private float minHeight = 16.5f;
     [Tooltip("Highest cloud Y altitude in meters.")]
-    [SerializeField] private float maxHeight = 38f;
+    [SerializeField] private float maxHeight = 36f;
     [Tooltip("Preferred center altitude for the densest cloud band.")]
-    [SerializeField] private float centerBandHeight = 27f;
+    [SerializeField] private float centerBandHeight = 24f;
     [Tooltip("Side length of the wrapping XZ area around the player (meters).")]
     [SerializeField] private float areaSize = 240f;
 
@@ -40,6 +40,17 @@ public class CloudLayerManager : MonoBehaviour
     [SerializeField] private float maxWorldWidth = 18f;
     [SerializeField] private Vector2 windSpeed = new Vector2(1.3f, 0.4f);
     [SerializeField] private int randomSeed = 2026;
+
+    [Header("Walkable Top Colliders")]
+    [Tooltip("Enable lightweight top-only one-way colliders so player and friends can land and walk on clouds.")]
+    [SerializeField] private bool enableWalkableTops = true;
+    [Tooltip("Thickness of the top-surface BoxCollider slab in meters.")]
+    [SerializeField] private float topColliderThickness = 0.35f;
+    [Tooltip("Horizontal footprint scale of the top collider relative to cloud mesh bounds.")]
+    [Range(0.4f, 1f)]
+    [SerializeField] private float topColliderFootprint = 0.78f;
+    [Tooltip("Horizontal radius around the player within which cloud top colliders evaluate one-way landing.")]
+    [SerializeField] private float colliderActiveRadius = 45f;
 
     private struct CloudInstance
     {
@@ -57,6 +68,13 @@ public class CloudLayerManager : MonoBehaviour
     private Matrix4x4[][] _buckets;
     private int[] _bucketCounts;
     private Transform _followTarget;
+    private PLAYER_CONTROLLER _playerController;
+    private CharacterController _playerCC;
+    private Transform _colliderRoot;
+    private Transform[] _colliderTransforms;
+    private BoxCollider[] _colliders;
+    private float[] _cloudTopLocalY;
+    private bool[] _ignoredByPlayer;
     private Vector2 _windOffset;
     private bool _initialized;
 
@@ -67,6 +85,9 @@ public class CloudLayerManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_colliderRoot != null)
+            Destroy(_colliderRoot.gameObject);
+
         if (useProcedural3DClouds && _activeMeshes != null)
         {
             for (int i = 0; i < _activeMeshes.Length; i++)
@@ -164,8 +185,13 @@ public class CloudLayerManager : MonoBehaviour
             _buckets[m] = new Matrix4x4[Mathf.Max(1, perMeshCount[m])];
         }
 
-        var player = FindFirstObjectByType<PLAYER_CONTROLLER>();
-        _followTarget = player != null ? player.transform : (Camera.main != null ? Camera.main.transform : transform);
+        _playerController = FindFirstObjectByType<PLAYER_CONTROLLER>();
+        _playerCC = _playerController != null ? _playerController.GetComponent<CharacterController>() : null;
+        _followTarget = _playerController != null ? _playerController.transform : (Camera.main != null ? Camera.main.transform : transform);
+
+        if (enableWalkableTops)
+            BuildTopColliders();
+
         _initialized = true;
     }
 
@@ -189,6 +215,17 @@ public class CloudLayerManager : MonoBehaviour
         for (int m = 0; m < _bucketCounts.Length; m++)
             _bucketCounts[m] = 0;
 
+        float playerFeetY = -9999f;
+        float playerVelY = 0f;
+        bool hasPlayer = _playerCC != null && _playerController != null;
+        if (hasPlayer)
+        {
+            playerFeetY = _playerController.transform.position.y - _playerCC.height * 0.5f + _playerCC.center.y;
+            playerVelY = _playerController.VerticalVelocity;
+        }
+        float activeRadiusSq = colliderActiveRadius * colliderActiveRadius;
+        float halfSlab = topColliderThickness * 0.5f;
+
         for (int i = 0; i < _clouds.Length; i++)
         {
             ref CloudInstance c = ref _clouds[i];
@@ -198,6 +235,27 @@ public class CloudLayerManager : MonoBehaviour
             int m = c.meshIndex;
             int idx = _bucketCounts[m]++;
             _buckets[m][idx] = Matrix4x4.TRS(new Vector3(wx, c.y, wz), c.rotation, c.scale);
+
+            if (enableWalkableTops && _colliderTransforms != null && _colliderTransforms[i] != null)
+            {
+                float topWorldY = c.y + _cloudTopLocalY[i];
+                _colliderTransforms[i].position = new Vector3(wx, topWorldY - halfSlab, wz);
+
+                if (hasPlayer)
+                {
+                    float dx = wx - center.x;
+                    float dz = wz - center.z;
+                    bool withinRange = (dx * dx + dz * dz) <= activeRadiusSq;
+                    // One-way platform: only solid when player feet are at/above top surface and not rising fast
+                    bool shouldSolid = withinRange && playerFeetY >= (topWorldY - 0.30f) && playerVelY <= 0.6f;
+                    bool shouldIgnore = !shouldSolid;
+                    if (shouldIgnore != _ignoredByPlayer[i])
+                    {
+                        Physics.IgnoreCollision(_playerCC, _colliders[i], shouldIgnore);
+                        _ignoredByPlayer[i] = shouldIgnore;
+                    }
+                }
+            }
         }
 
         for (int m = 0; m < _activeMeshes.Length; m++)
@@ -215,6 +273,55 @@ public class CloudLayerManager : MonoBehaviour
                     ShadowCastingMode.Off,
                     false
                 );
+            }
+        }
+    }
+
+    private void BuildTopColliders()
+    {
+        if (_clouds == null || _activeMeshes == null)
+            return;
+
+        var rootGo = new GameObject("CloudTopColliders");
+        rootGo.transform.SetParent(transform, false);
+        _colliderRoot = rootGo.transform;
+
+        int n = _clouds.Length;
+        _colliderTransforms = new Transform[n];
+        _colliders = new BoxCollider[n];
+        _cloudTopLocalY = new float[n];
+        _ignoredByPlayer = new bool[n];
+
+        for (int i = 0; i < n; i++)
+        {
+            ref CloudInstance c = ref _clouds[i];
+            Mesh mesh = _activeMeshes[c.meshIndex];
+            Bounds b = mesh != null ? mesh.bounds : new Bounds(Vector3.zero, Vector3.one);
+
+            float topOffset = b.max.y * c.scale.y;
+            _cloudTopLocalY[i] = topOffset;
+
+            var go = new GameObject("CloudTop_" + i);
+            go.layer = 0; // Default layer so CharacterController & FriendHerdFollower raycasts hit it
+            go.transform.SetParent(_colliderRoot, false);
+            go.transform.position = new Vector3(c.baseX, c.y + topOffset - topColliderThickness * 0.5f, c.baseZ);
+            go.transform.rotation = c.rotation;
+
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(
+                Mathf.Max(1.5f, b.size.x * c.scale.x * topColliderFootprint),
+                topColliderThickness,
+                Mathf.Max(1.5f, b.size.z * c.scale.z * topColliderFootprint)
+            );
+            box.center = Vector3.zero;
+
+            _colliderTransforms[i] = go.transform;
+            _colliders[i] = box;
+
+            if (_playerCC != null)
+            {
+                Physics.IgnoreCollision(_playerCC, box, true);
+                _ignoredByPlayer[i] = true;
             }
         }
     }
