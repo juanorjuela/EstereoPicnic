@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: CylindricalSky_CIELO
+  m_Shader: {fileID: 4800000, guid: 7a88f28aacac441e18c45209b3d76371, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 8b39552c5235f4790b61ae5a55c19f1d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _NadirBlendEnd: -0.3
+    - _NadirBlendStart: -0.02
+    - _RotationOffset: 0
+    - _RotationSpeed: 0.0015
+    - _SunFocus: 14
+    - _SunIntensity: 0.32
+    - _TexExposure: 1.05
+    - _TexOpacity: 1
+    - _TexVMax: 0.58
+    - _TexVMin: -0.05
+    - _ZenithBlendEnd: 0.88
+    - _ZenithBlendStart: 0.45
+    m_Colors:
+    - _HorizonColor: {r: 0.96, g: 0.66, b: 0.36, a: 1}
+    - _NadirColor: {r: 0.85, g: 0.54, b: 0.34, a: 1}
+    - _SunColor: {r: 1, g: 0.95, b: 0.8, a: 1}
+    - _SunDirection: {r: 0.35, g: 0.45, b: 0.82, a: 0}
+    - _ZenithColor: {r: 0.52, g: 0.28, b: 0.58, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
