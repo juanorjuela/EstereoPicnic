@@ -99,7 +99,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: 4101875a250cb4d43b69b9f8f6a46db7, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: f4ed629e3ecacb14ebd882092b087100, type: 2}
+      objectReference: {fileID: 2100000, guid: a13af81816f684309afbaab5372508c7, type: 2}
     - target: {fileID: 919132149155446097, guid: 4101875a250cb4d43b69b9f8f6a46db7, type: 3}
       propertyPath: m_Name
       value: Flower_bunch_02
