@@ -27,7 +27,7 @@ public class FriendHerdFollower : MonoBehaviour
 
     [Header("Vertical / Jump")]
     [SerializeField] private float groundProbeHeight = 3.5f;
-    [SerializeField] private float groundProbeDistance = 14f;
+    [SerializeField] private float groundProbeDistance = 40f;
 
     [Header("Flowers")]
     [SerializeField] private float flowerDropDistance = 2.4f;

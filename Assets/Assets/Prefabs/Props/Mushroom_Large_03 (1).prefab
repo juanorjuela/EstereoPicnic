@@ -78,37 +78,31 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3d058d4b251c645579e66134a0225a7d, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 2215334810478057945}
+      addedObject: {fileID: 6706617849267351177}
   m_SourcePrefab: {fileID: 100100000, guid: 3d058d4b251c645579e66134a0225a7d, type: 3}
 --- !u!1 &7064777609793131414 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 3d058d4b251c645579e66134a0225a7d, type: 3}
   m_PrefabInstance: {fileID: 7983272590885482183}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &2215334810478057945
-MonoBehaviour:
+--- !u!65 &6706617849267351177
+BoxCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7064777609793131414}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
   m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 11ec4698a25e64db59b077a47e0cc565, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TrampolineMushroom
-  baseBounceMultiplier: 2.75
-  timedJumpMultiplier: 3.5
-  timedJumpWindow: 0.14
-  comboBonusPerBounce: 0.15
-  maxCombo: 3
-  airControl: 0.75
-  apexGravityScale: 0.5
-  apexWindow: 0.2
-  fallGravityScale: 1.3
-  animFreezeDuration: 0.05
-  breathAmplitude: 0.03
-  breathPeriod: 2
-  squashDuration: 0.08
-  springReturnDuration: 0.35
-  fallbackPollenColor: {r: 1, g: 0.72, b: 0.25, a: 1}
+  serializedVersion: 3
+  m_Size: {x: 53.119186, y: 53.61404, z: 5.8966937}
+  m_Center: {x: 0.5209093, y: 0.16504383, z: 54.249584}

@@ -13,10 +13,8 @@ public static class GameplayMechanicsSetup
     {
         "Assets/Assets/Prefabs/Props/Mushroom_Large_01.prefab",
         "Assets/Assets/Prefabs/Props/Mushroom_Large_02.prefab",
-        "Assets/Assets/Prefabs/Props/Mushroom_Large_03 (1).prefab",
         "Assets/Assets/Prefabs/Props/Correct Prefabs/Mushroom_Large_01.prefab",
         "Assets/Assets/Prefabs/Props/Correct Prefabs/Mushroom_Large_02.prefab",
-        "Assets/Assets/Prefabs/Props/Correct Prefabs/Mushroom_Large_03.prefab",
     };
 
     private static readonly string[] FlowerPrefabPaths =
