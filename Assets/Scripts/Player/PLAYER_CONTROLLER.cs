@@ -15,6 +15,13 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     [SerializeField] private float runSpeed = 6f;
     [SerializeField] private float rotationSmoothSpeed = 10f;
 
+    [Header("Natural Turning")]
+    [Tooltip("Body-pivot angular turn speed in degrees/sec while running.")]
+    [SerializeField] private float turnSpeedDegPerSec = 580f;
+    [Tooltip("Subtle visual bank/lean angle (deg) when turning sharply.")]
+    [SerializeField] private float maxTurnLeanDeg = 8f;
+    [SerializeField] private float leanSmoothSpeed = 9f;
+
     [Header("Gravity")]
     [SerializeField] private float gravityMultiplier = 2f;
 
@@ -48,6 +55,9 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
     private CharacterController _controller;
     private Camera _camera;
+    private PLAYER_CAMERA_CONTROLLER _cameraController;
+    private Quaternion _baseVisualLocalRot = Quaternion.identity;
+    private float _currentLeanDeg;
     private InputSystem_Actions _input;
     private Vector2 _moveInput;
     private bool _sprintHeld;
@@ -130,6 +140,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             {
                 _visualRoot = animator.transform;
                 _baseVisualScale = _visualRoot.localScale;
+            _baseVisualLocalRot = _visualRoot.localRotation;
             }
 
             animator.SetFloat(SpeedHash, 0f);
@@ -350,14 +361,33 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             _moveInput.y *= -1f;
 
         if (_camera == null)
+        {
             _camera = Camera.main;
+            _cameraController = _camera != null ? _camera.GetComponent<PLAYER_CAMERA_CONTROLLER>() : null;
+        }
+        else if (_cameraController == null)
+        {
+            _cameraController = _camera.GetComponent<PLAYER_CAMERA_CONTROLLER>();
+        }
 
-        Vector3 camForward = _camera != null ? _camera.transform.forward : transform.forward;
-        Vector3 camRight = _camera != null ? _camera.transform.right : transform.right;
-        camForward.y = 0f;
-        camRight.y = 0f;
-        camForward.Normalize();
-        camRight.Normalize();
+        Vector3 camForward;
+        Vector3 camRight;
+        if (_cameraController != null)
+        {
+            // Decouple movement basis from lagging camera LookAt swing so joystick turns never orbit a camera pivot
+            Quaternion yawBasis = Quaternion.Euler(0f, _cameraController.ReferenceYaw, 0f);
+            camForward = yawBasis * Vector3.forward;
+            camRight = yawBasis * Vector3.right;
+        }
+        else
+        {
+            camForward = _camera != null ? _camera.transform.forward : transform.forward;
+            camRight = _camera != null ? _camera.transform.right : transform.right;
+            camForward.y = 0f;
+            camRight.y = 0f;
+            camForward.Normalize();
+            camRight.Normalize();
+        }
 
         _moveDirection = (camForward * _moveInput.y + camRight * _moveInput.x).normalized;
 
@@ -389,10 +419,30 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         motion.y = _verticalVelocity * dt;
         _controller.Move(motion);
 
+        float targetLeanDeg = 0f;
         if (_moveDirection.sqrMagnitude > 0.0001f)
         {
             Quaternion targetRot = Quaternion.LookRotation(_moveDirection);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothSpeed * dt);
+            float currentYaw = transform.eulerAngles.y;
+            float targetYaw = targetRot.eulerAngles.y;
+            float deltaYaw = Mathf.DeltaAngle(currentYaw, targetYaw);
+
+            // Slightly snappier pivot at low speed/idle start, smoother weighty curve at sprint speed
+            float speedT = runSpeed > 0f ? Mathf.Clamp01(_currentSpeed / runSpeed) : 0f;
+            float effectiveTurnSpeed = Mathf.Lerp(turnSpeedDegPerSec * 1.25f, turnSpeedDegPerSec, speedT);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRot, effectiveTurnSpeed * dt);
+
+            if (isGrounded && _currentSpeed > 0.5f)
+            {
+                float leanFrac = Mathf.Clamp(deltaYaw / 60f, -1f, 1f);
+                targetLeanDeg = -leanFrac * maxTurnLeanDeg * Mathf.Clamp01(_currentSpeed / Mathf.Max(0.1f, walkSpeed));
+            }
+        }
+
+        if (_visualRoot != null && maxTurnLeanDeg > 0.01f)
+        {
+            _currentLeanDeg = Mathf.Lerp(_currentLeanDeg, targetLeanDeg, Mathf.Clamp01(leanSmoothSpeed * dt));
+            _visualRoot.localRotation = _baseVisualLocalRot * Quaternion.Euler(0f, 0f, _currentLeanDeg);
         }
 
         if (!isGrounded)

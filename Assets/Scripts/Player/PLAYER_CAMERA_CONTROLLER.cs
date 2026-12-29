@@ -19,6 +19,8 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     [Header("Smoothing")]
     [SerializeField] private float followSmoothTime = 5f;
     [SerializeField] private float rotationSmoothTime = 10f;
+    [SerializeField] private float positionSmoothTime = 0.16f;
+    [SerializeField] private float lookTargetSmoothTime = 0.10f;
 
     [Header("Collision")]
     [SerializeField] private LayerMask collisionLayerMask = -1;
@@ -47,6 +49,13 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     private float _yaw;
     private float _pitch;
     private float _shakeTimer;
+    private Vector3 _camPositionVel;
+    private Vector3 _smoothedLookTarget;
+    private Vector3 _lookTargetVel;
+    private bool _hasLookTarget;
+
+    /// <summary>Stable horizontal camera yaw decoupled from follow-lag LookAt rotation.</summary>
+    public float ReferenceYaw => _yaw;
 
     private void Awake()
     {
@@ -139,13 +148,24 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
             );
         }
 
-        transform.position = Vector3.Lerp(transform.position, finalPos, followSmoothTime * dt);
+        float posSmooth = Mathf.Max(0.02f, positionSmoothTime);
+        transform.position = Vector3.SmoothDamp(transform.position, finalPos, ref _camPositionVel, posSmooth, Mathf.Infinity, dt);
 
-        Vector3 lookDir = targetPos - transform.position;
+        if (!_hasLookTarget)
+        {
+            _smoothedLookTarget = targetPos;
+            _hasLookTarget = true;
+        }
+        else
+        {
+            _smoothedLookTarget = Vector3.SmoothDamp(_smoothedLookTarget, targetPos, ref _lookTargetVel, Mathf.Max(0.02f, lookTargetSmoothTime), Mathf.Infinity, dt);
+        }
+
+        Vector3 lookDir = _smoothedLookTarget - transform.position;
         if (lookDir.sqrMagnitude > 0.01f)
         {
             Quaternion targetRot = Quaternion.LookRotation(lookDir);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothTime * dt);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Clamp01(rotationSmoothTime * 2f * dt));
         }
 
         // Smooth FOV boost while rising on a trampoline bounce
