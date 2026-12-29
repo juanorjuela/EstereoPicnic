@@ -72,6 +72,7 @@ MonoBehaviour:
   settings:
     edgeColor: {r: 0, g: 0, b: 0, a: 1}
     edgeIntensity: 1
+    mobileEdgeIntensityMultiplier: 0.5
     fadeStart: 7
     fadeEnd: 38
     minDistanceIntensity: 0.08

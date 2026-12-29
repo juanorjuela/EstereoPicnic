@@ -16,6 +16,10 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
         [Range(0f, 1f)]
         public float edgeIntensity = 1.0f;
 
+        [Tooltip("Multiplier applied to edgeIntensity on mobile platforms only (0.5 = half outline on phones).")]
+        [Range(0f, 1f)]
+        public float mobileEdgeIntensityMultiplier = 0.5f;
+
         [Header("Distance Fade")]
         [Tooltip("Distance in meters from camera where outline starts fading.")]
         public float fadeStart = 7f;
@@ -152,7 +156,8 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_EdgeThickness", settings.edgeThickness);
             material.SetFloat("_DepthThreshold", settings.depthThreshold);
             material.SetFloat("_NormalThreshold", settings.normalThreshold);
-            material.SetFloat("_EdgeIntensity", settings.edgeIntensity);
+            float effEdgeIntensity = Application.isMobilePlatform ? settings.edgeIntensity * settings.mobileEdgeIntensityMultiplier : settings.edgeIntensity;
+            material.SetFloat("_EdgeIntensity", effEdgeIntensity);
             material.SetFloat("_FadeStart", settings.fadeStart);
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
@@ -225,7 +230,8 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
                 material.SetFloat("_EdgeThickness", settings.edgeThickness);
                 material.SetFloat("_DepthThreshold", settings.depthThreshold);
                 material.SetFloat("_NormalThreshold", settings.normalThreshold);
-                material.SetFloat("_EdgeIntensity", settings.edgeIntensity);
+                float effEdgeIntensity = Application.isMobilePlatform ? settings.edgeIntensity * settings.mobileEdgeIntensityMultiplier : settings.edgeIntensity;
+            material.SetFloat("_EdgeIntensity", effEdgeIntensity);
             material.SetFloat("_FadeStart", settings.fadeStart);
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
