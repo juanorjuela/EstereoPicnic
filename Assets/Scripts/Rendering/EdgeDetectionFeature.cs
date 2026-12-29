@@ -101,6 +101,7 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             renderPassEvent = settings.renderPassEvent;
         }
 
+#if !UNITY_6000_4_OR_NEWER
         public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
         {
             descriptor = renderingData.cameraData.cameraTargetDescriptor;
@@ -141,6 +142,8 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
         public override void OnCameraCleanup(CommandBuffer cmd)
         {
         }
+
+#endif
 
         public void Dispose()
         {

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+  </div>
+  <div id="loading-overlay" role="dialog" aria-label="Cargando Un Mundo Distinto">
+    <div class="brand-card">
+      <div class="brand-kicker">Estéreo Picnic</div>
+      <h1 class="brand-title">Un Mundo Distinto</h1>
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-label" id="progress-label">Cargando… 0%</div>
+      </div>
+      <button id="play-button" type="button">Jugar</button>
+      <div id="error-banner" role="alert"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var canvas = document.getElementById("unity-canvas");
+      var overlay = document.getElementById("loading-overlay");
+      var progressFill = document.getElementById("progress-fill");
+      var progressLabel = document.getElementById("progress-label");
+      var progressWrap = document.getElementById("progress-wrap");
+      var playButton = document.getElementById("play-button");
+      var errorBanner = document.getElementById("error-banner");
+
+      function showError(msg) {
+        console.error("[UnMundoDistinto]", msg);
+        errorBanner.textContent = "Error al iniciar el juego: " + msg;
+        errorBanner.classList.add("visible");
+        progressLabel.textContent = "No se pudo cargar";
+      }
+
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      window.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+
+      var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      var dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if MEMORY_FILENAME
+        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        devicePixelRatio: dpr,
+        matchWebGLToCanvasSize: true,
+        showBanner: function (msg, type) {
+          if (type === "error") showError(msg); else console.warn("[UnityBanner]", msg);
+        }
+      };
+
+      playButton.addEventListener("click", function () {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC && window._umdAudioCtx && window._umdAudioCtx.state === "suspended") window._umdAudioCtx.resume();
+        } catch (_) {}
+        overlay.classList.add("hidden");
+        setTimeout(function () { overlay.style.display = "none"; }, 380);
+        canvas.focus();
+      });
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        if (typeof createUnityInstance !== "function") { showError("Cargador Unity inválido."); return; }
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.min(100, Math.round(progress * 100));
+          progressFill.style.width = pct + "%";
+          progressLabel.textContent = "Cargando… " + pct + "%";
+        }).then(function (instance) {
+          window.unityInstance = instance;
+          progressFill.style.width = "100%";
+          progressLabel.textContent = "Listo para jugar";
+          progressWrap.style.display = "none";
+          playButton.classList.add("ready");
+        }).catch(function (err) {
+          showError(err && err.message ? err.message : String(err));
+        });
+      };
+      script.onerror = function () { showError("No se pudo descargar " + loaderUrl); };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>
