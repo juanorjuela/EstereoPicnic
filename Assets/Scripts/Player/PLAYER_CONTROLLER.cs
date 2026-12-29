@@ -330,12 +330,16 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             _jumpRequested = false;
         }
 
+        bool jumpedThisFrame = false;
         if (enableJump && isGrounded && _jumpRequested)
         {
             _verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(Physics.gravity.y) * gravityMultiplier);
             _jumpRequested = false;
             _isBouncing = false;
             _bounceCombo = 0;
+            jumpedThisFrame = true;
+            isGrounded = false;
+            IsGrounded = false;
             ApplyVisualScale(0.92f, 1.14f, 0.92f);
             OnPlayerJumped?.Invoke();
         }
@@ -402,7 +406,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         else
             _currentMovementState = MovementState.Walking;
 
-        UpdateAnimator(isGrounded);
+        UpdateAnimator(isGrounded && !jumpedThisFrame && !_isBouncing);
     }
 
     private void UpdateAnimator(bool isGrounded)
