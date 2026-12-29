@@ -104,3 +104,6 @@ $RECYCLE.BIN/
 
 Assets/_Recovery/
 Assets/_Recovery.meta
+
+# Firebase Hosting: copia local del build WebGL (no versionar)
+hosting/public/

@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "ringlete-interactivo"
+  },
+  "targets": {
+    "ringlete-interactivo": {
+      "hosting": {
+        "unmundo": [
+          "un-mundo-distinto-ringlete"
+        ]
+      }
+    }
+  }
+}
