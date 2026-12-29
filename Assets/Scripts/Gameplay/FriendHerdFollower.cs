@@ -28,6 +28,10 @@ public class FriendHerdFollower : MonoBehaviour
     [Header("Vertical / Jump")]
     [SerializeField] private float groundProbeHeight = 3.5f;
     [SerializeField] private float groundProbeDistance = 40f;
+    [Tooltip("Individual stable jump reaction delay (seconds) for natural crowd asynchrony.")]
+    [SerializeField] private float personalJumpDelay = 0.12f;
+    [Tooltip("Individual jump height multiplier for subtle vertical variation.")]
+    [SerializeField] private float jumpHeightMultiplier = 1.0f;
 
     [Header("Flowers")]
     [SerializeField] private float flowerDropDistance = 2.4f;
@@ -64,6 +68,8 @@ public class FriendHerdFollower : MonoBehaviour
 
     public int SlotIndex => _slotIndex;
     public Color FriendColor => _friendColor;
+    public float PersonalJumpDelay => personalJumpDelay;
+    public float JumpHeightMultiplier => jumpHeightMultiplier;
 
     public void Initialize(
         FriendHerdManager manager,
@@ -71,7 +77,9 @@ public class FriendHerdFollower : MonoBehaviour
         RuntimeAnimatorController locomotionController,
         float speedRatio,
         Color friendColor,
-        LayerMask groundMask)
+        LayerMask groundMask,
+        float individualJumpDelay = 0.12f,
+        float individualJumpHeightMul = 1.0f)
     {
         _manager = manager;
         _slotIndex = slotIndex;
@@ -79,6 +87,8 @@ public class FriendHerdFollower : MonoBehaviour
         _speedRatio = Mathf.Clamp(speedRatio, 0.65f, 0.90f);
         _friendColor = friendColor;
         _groundMask = groundMask;
+        personalJumpDelay = Mathf.Max(0f, individualJumpDelay);
+        jumpHeightMultiplier = Mathf.Clamp(individualJumpHeightMul, 0.75f, 1.30f);
         _dancePhaseOffset = Random.Range(0f, 1f);
         _groundY = transform.position.y;
         _lastPos = transform.position;
@@ -120,7 +130,7 @@ public class FriendHerdFollower : MonoBehaviour
 
         _hasPendingWaveJump = true;
         _pendingWaveJumpTimer = Mathf.Max(0.01f, delay);
-        _pendingWaveJumpVelocity = launchVelocity;
+        _pendingWaveJumpVelocity = launchVelocity * Mathf.Sqrt(Mathf.Max(0.5f, jumpHeightMultiplier));
     }
 
     public void TriggerTrampolineBounce(float heightMultiplier)

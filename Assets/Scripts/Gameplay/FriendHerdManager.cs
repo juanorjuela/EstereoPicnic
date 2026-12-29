@@ -36,10 +36,20 @@ public class FriendHerdManager : MonoBehaviour
     [SerializeField] private float offscreenRelocateDistance = 45f;
     [SerializeField] private float offscreenRelocateRange = 16f;
 
-    [Header("Wave Jump")]
-    [SerializeField] private float minWaveDelay = 0.05f;
-    [SerializeField] private float maxWaveDelay = 0.30f;
+    [Header("Wave Jump & Asynchrony")]
+    [SerializeField] private float minWaveDelay = 0.04f;
+    [SerializeField] private float maxWaveDelay = 0.28f;
     [SerializeField] private float maxWaveDistance = 12f;
+    [Tooltip("Minimum individual stable reaction delay per friend (seconds).")]
+    [SerializeField] private float minPersonalJumpDelay = 0.04f;
+    [Tooltip("Maximum individual stable reaction delay per friend (seconds).")]
+    [SerializeField] private float maxPersonalJumpDelay = 0.25f;
+    [Tooltip("Small extra per-jump timing jitter (seconds) so repeated jumps stay organic.")]
+    [SerializeField] private float perJumpJitter = 0.035f;
+    [Tooltip("Minimum individual jump height multiplier.")]
+    [SerializeField] private float minJumpHeightMultiplier = 0.92f;
+    [Tooltip("Maximum individual jump height multiplier.")]
+    [SerializeField] private float maxJumpHeightMultiplier = 1.08f;
 
     [Header("Animation")]
     [Tooltip("Locomotion controller shared with player (MAIN_CHARACTER_THREE). Auto-detected from player if null.")]
@@ -183,8 +193,9 @@ public class FriendHerdManager : MonoBehaviour
 
             float dist = Vector3.Distance(pPos, f.transform.position);
             float distNorm = Mathf.Clamp01(dist / Mathf.Max(1f, maxWaveDistance));
-            float jitter = Random.Range(-0.02f, 0.03f);
-            float delay = Mathf.Clamp(Mathf.Lerp(minWaveDelay, maxWaveDelay, distNorm) + jitter, minWaveDelay, maxWaveDelay);
+            float distDelay = Mathf.Lerp(minWaveDelay, maxWaveDelay, distNorm);
+            float jitter = Random.Range(-perJumpJitter, perJumpJitter);
+            float delay = Mathf.Max(0.02f, distDelay + f.PersonalJumpDelay + jitter);
             f.ScheduleWaveJump(delay, launchVelocity);
         }
     }
@@ -287,9 +298,11 @@ public class FriendHerdManager : MonoBehaviour
         int slotIndex = _followers.Count;
         Color color = FriendPalette[slotIndex % FriendPalette.Length];
         float speedRatio = Random.Range(minSpeedRatio, maxSpeedRatio);
+        float personalDelay = Random.Range(minPersonalJumpDelay, maxPersonalJumpDelay);
+        float jumpHeightMul = Random.Range(minJumpHeightMultiplier, maxJumpHeightMultiplier);
 
         var follower = npc.gameObject.AddComponent<FriendHerdFollower>();
-        follower.Initialize(this, slotIndex, followerLocomotionController, speedRatio, color, groundMask);
+        follower.Initialize(this, slotIndex, followerLocomotionController, speedRatio, color, groundMask, personalDelay, jumpHeightMul);
         _followers.Add(follower);
 
         FloatingPlusOneUI.GetOrCreate().SpawnAtWorldPosition(npc.transform.position, "+1");
@@ -355,3 +368,4 @@ public class FriendHerdManager : MonoBehaviour
         _joinBurstPs.Emit(Mathf.Clamp(count, 4, 24));
     }
 }
+
