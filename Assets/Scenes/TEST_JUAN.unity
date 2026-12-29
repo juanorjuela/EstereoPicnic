@@ -2044,6 +2044,7 @@ MonoBehaviour:
   mouseXSensitivity: 5
   mouseYSensitivity: 5
   invertVerticalMovement: 0
+  squashRecoverSpeed: 12
   debugAnimator: 0
 --- !u!143 &775067334
 CharacterController:
@@ -2367,6 +2368,13 @@ MonoBehaviour:
   mouseYSensitivity: 120
   minPitch: -10
   maxPitch: 60
+  bounceFovBoost: 6.5
+  fovSmoothSpeed: 5.5
+  herdPullbackPerFriend: 0.25
+  maxHerdPullback: 3.5
+  hardLandingSpeedThreshold: 18
+  landingShakeDuration: 0.1
+  landingShakeIntensity: 0.1
 --- !u!1 &961118684
 GameObject:
   m_ObjectHideFlags: 0
@@ -2674,7 +2682,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FriendCounterUI
   counterText: {fileID: 59259397}
-  displayFormat: Amigos = {0}
+  displayFormat: Amigos {0}/{1}
+  popScale: 1.4
+  popDuration: 0.3
 --- !u!114 &1005795850
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3204,6 +3214,9 @@ GameObject:
   m_Component:
   - component: {fileID: 1699376635}
   - component: {fileID: 1699376634}
+  - component: {fileID: 1699376638}
+  - component: {fileID: 1699376637}
+  - component: {fileID: 1699376636}
   m_Layer: 0
   m_Name: FriendManager
   m_TagString: Untagged
@@ -3226,6 +3239,7 @@ MonoBehaviour:
   OnFriendCountChanged:
     m_PersistentCalls:
       m_Calls: []
+  fallbackTotalFriends: 12
 --- !u!4 &1699376635
 Transform:
   m_ObjectHideFlags: 0
@@ -3241,6 +3255,94 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1699376636
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1699376633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a5113bc7ac74135971ab9cc5537e1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PollenVFXPool
+  burstCountDesktop: 16
+  burstCountMobile: 12
+--- !u!114 &1699376637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1699376633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97e6ce0009dd34ee183133c16137339e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FlowerBloomManager
+  flowerPrefabs:
+  - {fileID: 2518265437172661072, guid: 5a9c43aa82ffc944cbc8ae45db6c253f, type: 3}
+  - {fileID: 1304522334956723566, guid: 9320a6ff78b695d4385a9e1614a8f520, type: 3}
+  - {fileID: 2883131133268769357, guid: 0baf1d50731079844a0241bfd15d9cb7, type: 3}
+  - {fileID: 6936534162638923531, guid: 9891021943af25a409714059925a7e88, type: 3}
+  - {fileID: 7988488813102566878, guid: a12cffdf363ec744fb32025f7ddd180e, type: 3}
+  - {fileID: 344371875710722283, guid: 4298679e3e8d9594bb6f6d8b40134412, type: 3}
+  desktopPoolSize: 200
+  mobilePoolSize: 100
+  flowerLifetimeMin: 20
+  flowerLifetimeMax: 30
+  walkSpawnDistance: 0.8
+  positionJitter: 0.3
+  minScale: 0.8
+  maxScale: 1.2
+  popDuration: 0.25
+  shrinkDuration: 0.4
+  minLandingImpactSpeed: 4.5
+  landingRingCountMin: 9
+  landingRingCountMax: 14
+  landingRingMinRadius: 1.5
+  landingRingMaxRadius: 2.5
+  landingStaggerSeconds: 0.025
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967235
+  minWalkableNormalY: 0.65
+--- !u!114 &1699376638
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1699376633}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac83780129bc24e0aa95e997db49b6aa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FriendHerdManager
+  minSpeedRatio: 0.7
+  maxSpeedRatio: 0.85
+  separationRadius: 1.35
+  separationWeight: 2.6
+  cohesionWeight: 1.8
+  alignmentWeight: 0.45
+  crowdFollowOffsetBehind: 2
+  idleThresholdTime: 0.35
+  sunflowerBaseRadius: 1.35
+  sunflowerSpacing: 0.95
+  farBoostDistance: 25
+  farBoostSpeedMultiplier: 1.25
+  offscreenRelocateDistance: 45
+  offscreenRelocateRange: 16
+  minWaveDelay: 0.05
+  maxWaveDelay: 0.3
+  maxWaveDistance: 12
+  followerLocomotionController: {fileID: 9100000, guid: e128f0f4d92fc4b21a3415b5ddb2fdc8, type: 2}
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967235
+  joinBurstCountDesktop: 10
+  joinBurstCountMobile: 8
 --- !u!1 &1707503085
 GameObject:
   m_ObjectHideFlags: 0

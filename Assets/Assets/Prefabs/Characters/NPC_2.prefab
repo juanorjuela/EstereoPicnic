@@ -62,7 +62,7 @@ PrefabInstance:
       objectReference: {fileID: 9100000, guid: 782b4b15bec014d02a1216d6f17ecbdf, type: 2}
     - target: {fileID: 5866666021909216657, guid: 724098173f4bd9845b331ef54d131002, type: 3}
       propertyPath: m_CullingMode
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: 724098173f4bd9845b331ef54d131002, type: 3}
       propertyPath: m_ApplyRootMotion
@@ -154,6 +154,7 @@ MonoBehaviour:
   ecoTipsDatabase: {fileID: 11400000, guid: 9658c60330ebf48dba3c4ef3f5b03e18, type: 2}
   speechBubblePrefab: {fileID: 7243167453376537607, guid: b93d57bb28f6346678344457cc1e9b25, type: 3}
   requirePlayerTag: 0
+  joinedBubbleDuration: 3.5
 --- !u!136 &-2694459112159634745
 CapsuleCollider:
   m_ObjectHideFlags: 0

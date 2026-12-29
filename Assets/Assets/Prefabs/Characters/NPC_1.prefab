@@ -195,6 +195,7 @@ MonoBehaviour:
   ecoTipsDatabase: {fileID: 11400000, guid: 9658c60330ebf48dba3c4ef3f5b03e18, type: 2}
   speechBubblePrefab: {fileID: 7243167453376537607, guid: b93d57bb28f6346678344457cc1e9b25, type: 3}
   requirePlayerTag: 0
+  joinedBubbleDuration: 3.5
 --- !u!136 &2229469985337796545
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -229,7 +230,7 @@ Animator:
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: 58d2f6aa040108b499d8744c9d1d988b, type: 3}
   m_Controller: {fileID: 9100000, guid: 782b4b15bec014d02a1216d6f17ecbdf, type: 2}
-  m_CullingMode: 0
+  m_CullingMode: 1
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
   m_LinearVelocityBlending: 0
@@ -256,7 +257,7 @@ Animator:
   m_Enabled: 1
   m_Avatar: {fileID: 0}
   m_Controller: {fileID: 9100000, guid: 971b4db21ae774d1c9d2392c367e1ccd, type: 2}
-  m_CullingMode: 0
+  m_CullingMode: 1
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
   m_LinearVelocityBlending: 0
