@@ -155,15 +155,6 @@ Shader "Hidden/EdgeDetection"
                 // Refine sampling radius with distance so thin stems in middle ground do not merge into thick black bars
                 float effectiveThickness = _EdgeThickness * lerp(1.0, _MinDistanceThickness, distT);
 
-                // Keep crisp cartoon outlines on the high-altitude 3D cloud layer (Y >= 19m) without affecting distant terrain
-                if (linear01Center < 0.999 &&
-                {
-                    float3 worldPos = ComputeWorldSpacePosition(input.uv, rawCenterDepth, UNITY_MATRIX_I_VP);
-                    float isCloud = smoothstep(
-                    float cloudFarFade = lerp(1.0, 0.55, saturate((eyeDepth - 70.0) / 110.0));
-                    distFade = lerp(distFade,
-                    effectiveThickness = lerp(effectiveThickness, _EdgeThickness, isCloud);
-                }
 
                 float depthEdge = 0.0;
                 float normalEdge = 0.0;
