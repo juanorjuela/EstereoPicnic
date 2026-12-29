@@ -55,7 +55,7 @@ PrefabInstance:
     - target: {fileID: 807454585704436238, guid: 160f34ef4d6f3534784276cdb59afb88, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: f4ed629e3ecacb14ebd882092b087100, type: 2}
+      objectReference: {fileID: 2100000, guid: 5f4ba752723a94fefa0acec55b9a18a2, type: 2}
     - target: {fileID: 919132149155446097, guid: 160f34ef4d6f3534784276cdb59afb88, type: 3}
       propertyPath: m_Name
       value: Pinwheel_05
