@@ -14,6 +14,8 @@ Shader "Hidden/EdgeDetection"
         _FadeEnd ("Distance Fade End (m)", Float) = 38.0
         _MinDistanceIntensity ("Min Distance Intensity", Range(0, 1)) = 0.08
         _MinDistanceThickness ("Min Distance Thickness", Range(0.2, 1)) = 0.55
+        _CloudOutlineMinY ("Cloud Outline Min World Y (m)", Float) = 17.5
+        _CloudOutlineIntensity ("Cloud Outline Intensity", Range(0, 1)) = 0.72
         _BlurStart ("Background Blur Start (m)", Float) = 50.0
         _BlurEnd ("Background Blur End (m)", Float) = 150.0
         _BlurRadius ("Background Blur Radius (px)", Range(0, 4)) = 1.8
@@ -68,6 +70,8 @@ Shader "Hidden/EdgeDetection"
                 float _FadeEnd;
                 float _MinDistanceIntensity;
                 float _MinDistanceThickness;
+                float _CloudOutlineMinY;
+                float _CloudOutlineIntensity;
                 float _BlurStart;
                 float _BlurEnd;
                 float _BlurRadius;
@@ -152,6 +156,16 @@ Shader "Hidden/EdgeDetection"
                 float distFade = (linear01Center >= 0.999) ? 0.0 : lerp(1.0, _MinDistanceIntensity, distT);
                 // Refine sampling radius with distance so thin stems in middle ground do not merge into thick black bars
                 float effectiveThickness = _EdgeThickness * lerp(1.0, _MinDistanceThickness, distT);
+
+                // Keep crisp cartoon outlines on the high-altitude 3D cloud layer (Y >= 19m) without affecting distant terrain
+                if (linear01Center < 0.999 && _CloudOutlineIntensity > 0.001)
+                {
+                    float3 worldPos = ComputeWorldSpacePosition(input.uv, rawCenterDepth, UNITY_MATRIX_I_VP);
+                    float isCloud = smoothstep(_CloudOutlineMinY, _CloudOutlineMinY + 2.0, worldPos.y);
+                    float cloudFarFade = lerp(1.0, 0.55, saturate((eyeDepth - 70.0) / 110.0));
+                    distFade = lerp(distFade, _CloudOutlineIntensity * cloudFarFade, isCloud);
+                    effectiveThickness = lerp(effectiveThickness, _EdgeThickness, isCloud);
+                }
 
                 float depthEdge = 0.0;
                 float normalEdge = 0.0;
