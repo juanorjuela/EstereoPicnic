@@ -51,7 +51,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: d8c4ff27ffdd64f48a236f9aa3bbd71c, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: f4ed629e3ecacb14ebd882092b087100, type: 2}
+      objectReference: {fileID: 2100000, guid: 3e40683ac64734f94b54f9165a961f7d, type: 2}
     - target: {fileID: 919132149155446097, guid: d8c4ff27ffdd64f48a236f9aa3bbd71c, type: 3}
       propertyPath: m_Name
       value: Shrooms_02
