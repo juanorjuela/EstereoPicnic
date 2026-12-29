@@ -107,3 +107,5 @@ Assets/_Recovery.meta
 
 # Firebase Hosting: copia local del build WebGL (no versionar)
 hosting/public/
+
+hosting/.firebase/
