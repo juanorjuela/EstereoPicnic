@@ -1,9 +1,11 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Simple third-person player controller: WASD (camera-relative), Shift to run, Space to jump.
+/// Third-person player controller: WASD (camera-relative), Shift to run, Space / Touch to jump.
 /// Uses CharacterController and drives Animator (Speed, IsGrounded, MovementState, MovementX/Z).
+/// Extended cleanly for trampoline mushroom bounce curves, squash & stretch, and gameplay events.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class PLAYER_CONTROLLER : MonoBehaviour
@@ -17,28 +19,26 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     [SerializeField] private float gravityMultiplier = 2f;
 
     [Header("Jump")]
-    [Tooltip("Allow jump when grounded (Spacebar).")]
+    [Tooltip("Allow jump when grounded (Spacebar / Touch button).")]
     [SerializeField] private bool enableJump = true;
     [Tooltip("Jump height in meters. Initial upward velocity is derived from this and gravity.")]
-    [SerializeField] private float jumpHeight = 1.5f;
+    [SerializeField] private float jumpHeight = 10.8f;
 
     [Header("Animation")]
     [Tooltip("Optional. Auto-finds on this object or in children if not set.")]
     [SerializeField] private Animator animator;
 
     [Header("Input Mode")]
-    [Tooltip("When enabled, use mouse delta instead of keyboard movement input.")]
     [SerializeField] private bool useMouseInput = false;
-    [Tooltip("Horizontal mouse sensitivity for strafing movement.")]
     [SerializeField] private float mouseXSensitivity = 1f;
-    [Tooltip("Vertical mouse sensitivity for forward/back movement.")]
     [SerializeField] private float mouseYSensitivity = 1f;
-    [Tooltip("Invert vertical (forward/back) movement input.")]
     [SerializeField] private bool invertVerticalMovement = false;
 
+    [Header("Squash & Stretch")]
+    [SerializeField] private float squashRecoverSpeed = 12f;
+
     [Header("Debug")]
-    [Tooltip("Log animator status and parameter values to Console (throttled when moving).")]
-    [SerializeField] private bool debugAnimator = true;
+    [SerializeField] private bool debugAnimator = false;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int IsGroundedHash = Animator.StringToHash("IsGrounded");
@@ -55,6 +55,23 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private float _verticalVelocity;
     private float _currentSpeed;
     private bool _jumpRequested;
+    private float _lastJumpPressTime = -10f;
+
+    // Trampoline bounce state
+    private bool _isBouncing;
+    private int _bounceCombo;
+    private float _lastBounceTime = -10f;
+    private float _bounceAirControl = 0.75f;
+    private float _bounceApexGravityScale = 0.5f;
+    private float _bounceApexWindow = 0.2f;
+    private float _bounceFallGravityScale = 1.3f;
+    private float _apexTimer;
+    private float _animFreezeTimer;
+    private bool _wasGrounded = true;
+
+    // Visual squash/stretch (applied to animator child only, never to CharacterController root)
+    private Transform _visualRoot;
+    private Vector3 _baseVisualScale = Vector3.one;
 
     public enum MovementState
     {
@@ -69,6 +86,20 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private MovementState _currentMovementState;
     public MovementState CurrentMovementState => _currentMovementState;
     public float CurrentSpeed => _currentSpeed;
+    public float WalkSpeed => walkSpeed;
+    public float RunSpeed => runSpeed;
+    public bool IsSprinting => _sprintHeld;
+    public Vector3 MoveDirection => _moveDirection;
+    public bool IsGrounded { get; private set; } = true;
+    public float VerticalVelocity => _verticalVelocity;
+    public float JumpHeight => jumpHeight;
+    public float GravityMultiplier => gravityMultiplier;
+    public bool IsBouncing => _isBouncing;
+    public int BounceCombo => _bounceCombo;
+
+    public event Action OnPlayerJumped;
+    public event Action<float, int> OnPlayerBounced;
+    public event Action<float> OnPlayerLanded;
 
     private float _debugLogTimer;
 
@@ -81,24 +112,25 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
     private void Start()
     {
-        // Find animator in Start (after all objects are initialized)
         if (animator == null)
         {
             animator = GetComponent<Animator>();
             if (animator == null)
                 animator = GetComponentInChildren<Animator>();
         }
-        
+
         if (animator != null)
         {
-            // Ensure animator is enabled and root motion is disabled so CharacterController drives movement.
             if (!animator.enabled)
-            {
                 animator.enabled = true;
-            }
             animator.applyRootMotion = false;
 
-            // Initialize animator parameters on start
+            if (animator.transform != transform)
+            {
+                _visualRoot = animator.transform;
+                _baseVisualScale = _visualRoot.localScale;
+            }
+
             animator.SetFloat(SpeedHash, 0f);
             animator.SetBool(IsGroundedHash, true);
             animator.SetInteger(MovementStateHash, 0);
@@ -106,13 +138,12 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             animator.SetFloat(MovementZHash, 0f);
         }
 
-        // Debug: animator found and enabled
         if (debugAnimator)
         {
             if (animator == null)
-                Debug.LogWarning("[PLAYER_CONTROLLER] Animator not found on " + gameObject.name + " or its children. Assign it in the Inspector or ensure an Animator is on this object or a child.");
+                Debug.LogWarning("[PLAYER_CONTROLLER] Animator not found on " + gameObject.name);
             else
-                Debug.Log("[PLAYER_CONTROLLER] Animator found and enabled: " + animator.gameObject.name + " (enabled=" + animator.enabled + ", controller=" + (animator.runtimeAnimatorController != null ? animator.runtimeAnimatorController.name : "null") + ")");
+                Debug.Log("[PLAYER_CONTROLLER] Animator found and enabled: " + animator.gameObject.name);
         }
     }
 
@@ -157,7 +188,79 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private void OnJump(InputAction.CallbackContext ctx)
     {
         if (ctx.performed)
+        {
             _jumpRequested = true;
+            _lastJumpPressTime = Time.time;
+        }
+    }
+
+    /// <summary>
+    /// Triggered by TrampolineMushroom when the player contacts a large mushroom cap.
+    /// Supports timed jump bonus (3.5x), combo (+15% up to maxCombo then reset),
+    /// apex float, fast fall, air control, squash/stretch, and 50ms animation-only freeze.
+    /// </summary>
+    public bool TryTrampolineBounce(
+        float baseMultiplier,
+        float timedJumpMultiplier,
+        float timedJumpWindow,
+        float comboBonusPerBounce,
+        int maxCombo,
+        float airControl,
+        float apexGravityScale,
+        float apexWindow,
+        float fallGravityScale,
+        float animFreezeDuration)
+    {
+        if (Time.time - _lastBounceTime < 0.18f)
+            return false;
+
+        _lastBounceTime = Time.time;
+
+        // Combo progression: 1 (+0%), 2 (+15%), 3 (+30%), then resets to 1
+        if (_isBouncing && _bounceCombo < maxCombo)
+            _bounceCombo++;
+        else
+            _bounceCombo = 1;
+
+        bool timedJump = _jumpRequested || (Time.time - _lastJumpPressTime <= timedJumpWindow);
+        float chosenBase = timedJump ? timedJumpMultiplier : baseMultiplier;
+        float comboFactor = 1f + (_bounceCombo - 1) * comboBonusPerBounce;
+        float effectiveMultiplier = chosenBase * comboFactor;
+
+        _bounceAirControl = Mathf.Clamp(airControl, 0.2f, 1f);
+        _bounceApexGravityScale = Mathf.Clamp(apexGravityScale, 0.2f, 1f);
+        _bounceApexWindow = Mathf.Max(0f, apexWindow);
+        _bounceFallGravityScale = Mathf.Max(1f, fallGravityScale);
+        _apexTimer = 0f;
+        _isBouncing = true;
+        _jumpRequested = false;
+
+        _verticalVelocity = Mathf.Sqrt(2f * (jumpHeight * effectiveMultiplier) * Mathf.Abs(Physics.gravity.y) * gravityMultiplier);
+
+        // Launch stretch: Y=1.2, XZ=0.9
+        ApplyVisualScale(0.9f, 1.2f, 0.9f);
+
+        // Freeze only character animation for ~50ms (never Time.timeScale)
+        if (animator != null && animFreezeDuration > 0f)
+        {
+            _animFreezeTimer = animFreezeDuration;
+            animator.speed = 0f;
+        }
+
+        OnPlayerBounced?.Invoke(effectiveMultiplier, _bounceCombo);
+        return true;
+    }
+
+    private void ApplyVisualScale(float sx, float sy, float sz)
+    {
+        if (_visualRoot == null)
+            return;
+
+        _visualRoot.localScale = new Vector3(
+            _baseVisualScale.x * sx,
+            _baseVisualScale.y * sy,
+            _baseVisualScale.z * sz
+        );
     }
 
     private Vector2 GetMouseInputVector()
@@ -166,22 +269,57 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             return _moveInput;
 
         Vector2 delta = Mouse.current.delta.ReadValue();
-        Vector2 scaled = new Vector2(
-            delta.x * mouseXSensitivity,
-            delta.y * mouseYSensitivity
-        );
-
-        float magnitude = scaled.magnitude;
-        if (magnitude < 0.01f)
+        Vector2 scaled = new Vector2(delta.x * mouseXSensitivity, delta.y * mouseYSensitivity);
+        if (scaled.magnitude < 0.01f)
             return Vector2.zero;
 
-        // Clamp so downstream code still sees a -1..1-style input vector
         return Vector2.ClampMagnitude(scaled, 1f);
     }
 
     private void Update()
     {
+        float dt = Time.deltaTime;
+
+        // Recover animation-only hitstop freeze
+        if (_animFreezeTimer > 0f)
+        {
+            _animFreezeTimer -= dt;
+            if (_animFreezeTimer <= 0f && animator != null)
+            {
+                animator.speed = 1f;
+            }
+        }
+
+        // Recover visual squash & stretch smoothly
+        if (_visualRoot != null)
+        {
+            _visualRoot.localScale = Vector3.Lerp(_visualRoot.localScale, _baseVisualScale, squashRecoverSpeed * dt);
+        }
+
         bool isGrounded = _controller.isGrounded;
+        IsGrounded = isGrounded;
+
+        // Landing detection
+        if (!_wasGrounded && isGrounded)
+        {
+            float impactSpeed = Mathf.Abs(_verticalVelocity);
+            // Landing squash: Y=0.8, XZ=1.15
+            if (impactSpeed > 6f)
+            {
+                ApplyVisualScale(1.15f, 0.8f, 1.15f);
+            }
+
+            OnPlayerLanded?.Invoke(impactSpeed);
+
+            // Reset bounce state if we landed on regular ground (not immediately re-bouncing)
+            if (Time.time - _lastBounceTime > 0.2f)
+            {
+                _isBouncing = false;
+                _bounceCombo = 0;
+            }
+        }
+        _wasGrounded = isGrounded;
+
         if (isGrounded && _verticalVelocity < 0f)
             _verticalVelocity = -2f;
 
@@ -189,18 +327,20 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         {
             _verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(Physics.gravity.y) * gravityMultiplier);
             _jumpRequested = false;
+            _isBouncing = false;
+            _bounceCombo = 0;
+            ApplyVisualScale(0.92f, 1.14f, 0.92f);
+            OnPlayerJumped?.Invoke();
         }
 
-        // Decide which input source to use this frame
         _moveInput = useMouseInput ? GetMouseInputVector() : _moveInput;
 
-        // Optional inversion for forward/back input
         if (invertVerticalMovement && Mathf.Abs(_moveInput.y) > 0.0001f)
-        {
             _moveInput.y *= -1f;
-        }
 
-        // Movement direction is camera-relative so that \"forward\" always moves away from the camera.
+        if (_camera == null)
+            _camera = Camera.main;
+
         Vector3 camForward = _camera != null ? _camera.transform.forward : transform.forward;
         Vector3 camRight = _camera != null ? _camera.transform.right : transform.right;
         camForward.y = 0f;
@@ -211,25 +351,39 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         _moveDirection = (camForward * _moveInput.y + camRight * _moveInput.x).normalized;
 
         float inputMagnitude = _moveInput.magnitude;
-        // Set speed based on input - use a very small threshold to catch all input
         if (inputMagnitude > 0.001f)
             _currentSpeed = _sprintHeld ? runSpeed : walkSpeed;
         else
             _currentSpeed = 0f;
 
-        Vector3 motion = _moveDirection * _currentSpeed * Time.deltaTime;
-        _verticalVelocity += Physics.gravity.y * gravityMultiplier * Time.deltaTime;
-        motion.y = _verticalVelocity * Time.deltaTime;
+        float horizontalControl = (!isGrounded && _isBouncing) ? _bounceAirControl : 1f;
+        Vector3 motion = _moveDirection * (_currentSpeed * horizontalControl) * dt;
+
+        // Custom bounce gravity curve: apex float (x0.5 for ~0.2s) and brisk fall (x1.3)
+        float gravScale = 1f;
+        if (!isGrounded && _isBouncing)
+        {
+            if (Mathf.Abs(_verticalVelocity) < 5.5f && _apexTimer < _bounceApexWindow)
+            {
+                _apexTimer += dt;
+                gravScale = _bounceApexGravityScale;
+            }
+            else if (_verticalVelocity < 0f)
+            {
+                gravScale = _bounceFallGravityScale;
+            }
+        }
+
+        _verticalVelocity += Physics.gravity.y * gravityMultiplier * gravScale * dt;
+        motion.y = _verticalVelocity * dt;
         _controller.Move(motion);
 
-        // Smoothly rotate character to face movement direction when there is meaningful input.
         if (_moveDirection.sqrMagnitude > 0.0001f)
         {
             Quaternion targetRot = Quaternion.LookRotation(_moveDirection);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothSpeed * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothSpeed * dt);
         }
 
-        // Update movement state - use same threshold as speed check; include air states for animator
         if (!isGrounded)
             _currentMovementState = _verticalVelocity > 0f ? MovementState.Jumping : MovementState.Falling;
         else if (inputMagnitude < 0.001f)
@@ -246,38 +400,31 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
     private void UpdateAnimator(bool isGrounded)
     {
-        // Try to find animator if still null (in case it was added later)
         if (animator == null)
         {
             animator = GetComponent<Animator>();
             if (animator == null)
                 animator = GetComponentInChildren<Animator>();
         }
-        
-        if (animator == null || !animator.enabled) return;
-        
-        // Calculate normalized speed: 0 = idle, 0-0.5 = walk, 0.5-1 = run/sprint
-        // Use runSpeed as max for normalization so walkSpeed (3) / runSpeed (6) = 0.5
-        float normalizedSpeed = runSpeed > 0f ? Mathf.Clamp01(_currentSpeed / runSpeed) : 0f;
 
-        // 2D blend parameters based on input direction (already camera-relative).
+        if (animator == null || !animator.enabled) return;
+
+        float normalizedSpeed = runSpeed > 0f ? Mathf.Clamp01(_currentSpeed / runSpeed) : 0f;
         Vector2 moveForBlend = _moveInput.sqrMagnitude > 1f ? _moveInput.normalized : _moveInput;
 
-        // Always update all parameters every frame to ensure animator responds
         animator.SetFloat(SpeedHash, normalizedSpeed);
         animator.SetBool(IsGroundedHash, isGrounded);
         animator.SetInteger(MovementStateHash, (int)_currentMovementState);
         animator.SetFloat(MovementXHash, moveForBlend.x);
         animator.SetFloat(MovementZHash, moveForBlend.y);
 
-        // Debug: log parameters periodically so you can see what's being sent (and why it might stay Idle)
         if (debugAnimator)
         {
             _debugLogTimer += Time.deltaTime;
             if (_debugLogTimer >= 0.5f)
             {
                 _debugLogTimer = 0f;
-                Debug.Log("[PLAYER_CONTROLLER] Animator params -> Speed=" + normalizedSpeed.ToString("F2") + ", MovementState=" + _currentMovementState + ", IsGrounded=" + isGrounded + " | input=" + _moveInput + ", currentSpeed=" + _currentSpeed.ToString("F2") + " | animator on: " + animator.gameObject.name);
+                Debug.Log("[PLAYER_CONTROLLER] Speed=" + normalizedSpeed.ToString("F2") + ", State=" + _currentMovementState + ", Grounded=" + isGrounded);
             }
         }
     }
