@@ -29,6 +29,7 @@ public class FriendNPC : MonoBehaviour
 
     private SpeechBubbleController activeBubble;
     private bool hasBeenCounted;
+    private bool hasShownBubble;
     private float bubbleAutoHideTimer = -1f;
 
     public bool HasBeenCollected => hasBeenCounted;
@@ -81,11 +82,7 @@ public class FriendNPC : MonoBehaviour
 
             FriendHerdManager.GetOrCreate().AddFriendToHerd(this);
         }
-        else if (activeBubble == null)
-        {
-            ShowSpeechBubble();
-            bubbleAutoHideTimer = joinedBubbleDuration;
-        }
+
     }
 
     public void NotifyTriggerExit(Collider other)
@@ -201,6 +198,20 @@ public class FriendNPC : MonoBehaviour
 
     private void ShowSpeechBubble()
     {
+        if (hasShownBubble)
+            return;
+
+        hasShownBubble = true;
+
+        string tip = ecoTipsDatabase != null
+            ? ecoTipsDatabase.GetNextUncollectedTip(EcoTipsJournalUI.HasTip)
+            : string.Empty;
+
+        if (!string.IsNullOrEmpty(tip))
+        {
+            EcoTipsJournalUI.RegisterTip(tip);
+        }
+
         if (speechBubblePrefab == null || ecoTipsDatabase == null)
             return;
 
@@ -209,7 +220,6 @@ public class FriendNPC : MonoBehaviour
             activeBubble.Hide();
         }
 
-        string tip = ecoTipsDatabase.GetRandomTip();
         if (string.IsNullOrEmpty(tip))
             tip = "(Add tips to your EcoTipsDatabase asset.)";
 
