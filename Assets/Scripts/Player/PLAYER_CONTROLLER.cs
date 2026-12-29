@@ -90,6 +90,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     public float RunSpeed => runSpeed;
     public bool IsSprinting => _sprintHeld;
     public Vector3 MoveDirection => _moveDirection;
+    public static bool InputBlocked { get; set; }
     public bool IsGrounded { get; private set; } = true;
     public float VerticalVelocity => _verticalVelocity;
     public float JumpHeight => jumpHeight;
@@ -322,6 +323,12 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
         if (isGrounded && _verticalVelocity < 0f)
             _verticalVelocity = -2f;
+
+        if (InputBlocked)
+        {
+            _moveInput = Vector2.zero;
+            _jumpRequested = false;
+        }
 
         if (enableJump && isGrounded && _jumpRequested)
         {
