@@ -31,14 +31,6 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
         [Range(0.2f, 1f)]
         public float minDistanceThickness = 0.55f;
 
-        [Header("Cloud Layer Outline")]
-        [Tooltip("World Y altitude (m) above which geometry is treated as clouds and keeps its toon outline.")]
-        public float cloudOutlineMinY = 17.5f;
-
-        [Tooltip("Toon outline intensity for the 3D cloud layer (0-1).")]
-        [Range(0f, 1f)]
-        public float cloudOutlineIntensity = 0.72f;
-
         [Header("Subtle Background Blur")]
         [Tooltip("Enable subtle depth-aware blur on the distant background.")]
         public bool enableBackgroundBlur = true;
@@ -165,8 +157,6 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
             material.SetFloat("_MinDistanceThickness", settings.minDistanceThickness);
-            material.SetFloat("_CloudOutlineMinY", settings.cloudOutlineMinY);
-            material.SetFloat("_CloudOutlineIntensity", settings.cloudOutlineIntensity);
             material.SetFloat("_BlurStart", settings.blurStart);
             material.SetFloat("_BlurEnd", settings.blurEnd);
             material.SetFloat("_BlurRadius", settings.blurRadius);
@@ -240,8 +230,6 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
             material.SetFloat("_MinDistanceThickness", settings.minDistanceThickness);
-            material.SetFloat("_CloudOutlineMinY", settings.cloudOutlineMinY);
-            material.SetFloat("_CloudOutlineIntensity", settings.cloudOutlineIntensity);
             material.SetFloat("_BlurStart", settings.blurStart);
             material.SetFloat("_BlurEnd", settings.blurEnd);
             material.SetFloat("_BlurRadius", settings.blurRadius);
