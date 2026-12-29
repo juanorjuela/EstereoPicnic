@@ -693,9 +693,9 @@ MonoBehaviour:
   cloudMaterial: {fileID: 2100000, guid: d8b9eb4cf458e448780739c504595363, type: 2}
   desktopCloudCount: 110
   mobileCloudCount: 55
-  minHeight: 20
-  maxHeight: 40
-  centerBandHeight: 28
+  minHeight: 16.5
+  maxHeight: 36
+  centerBandHeight: 24
   areaSize: 240
   minWorldWidth: 10
   maxWorldWidth: 22
