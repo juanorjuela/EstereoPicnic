@@ -71,9 +71,10 @@ MonoBehaviour:
   settings:
     edgeColor: {r: 0, g: 0, b: 0, a: 1}
     edgeIntensity: 1
-    fadeStart: 18
-    fadeEnd: 85
+    fadeStart: 7
+    fadeEnd: 38
     minDistanceIntensity: 0.08
+    minDistanceThickness: 0.55
     enableBackgroundBlur: 1
     blurStart: 50
     blurEnd: 150
@@ -87,3 +88,4 @@ MonoBehaviour:
     renderPassEvent: 550
     debugShowDepth: 0
     debugShowSolidColor: 0
+

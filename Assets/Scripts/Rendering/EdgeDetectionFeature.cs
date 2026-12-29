@@ -18,14 +18,18 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
 
         [Header("Distance Fade")]
         [Tooltip("Distance in meters from camera where outline starts fading.")]
-        public float fadeStart = 18f;
+        public float fadeStart = 7f;
 
         [Tooltip("Distance in meters from camera where outline reaches minimum intensity.")]
-        public float fadeEnd = 85f;
+        public float fadeEnd = 38f;
 
         [Tooltip("Minimum outline intensity at fadeEnd and beyond (0 = invisible).")]
         [Range(0f, 1f)]
         public float minDistanceIntensity = 0.08f;
+
+        [Tooltip("Sample radius multiplier at fadeEnd and beyond (keeps thin distant stems crisp without thickening).")]
+        [Range(0.2f, 1f)]
+        public float minDistanceThickness = 0.55f;
 
         [Header("Subtle Background Blur")]
         [Tooltip("Enable subtle depth-aware blur on the distant background.")]
@@ -152,6 +156,7 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_FadeStart", settings.fadeStart);
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
+            material.SetFloat("_MinDistanceThickness", settings.minDistanceThickness);
             material.SetFloat("_BlurStart", settings.blurStart);
             material.SetFloat("_BlurEnd", settings.blurEnd);
             material.SetFloat("_BlurRadius", settings.blurRadius);
@@ -224,6 +229,7 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_FadeStart", settings.fadeStart);
             material.SetFloat("_FadeEnd", settings.fadeEnd);
             material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
+            material.SetFloat("_MinDistanceThickness", settings.minDistanceThickness);
             material.SetFloat("_BlurStart", settings.blurStart);
             material.SetFloat("_BlurEnd", settings.blurEnd);
             material.SetFloat("_BlurRadius", settings.blurRadius);
@@ -322,4 +328,5 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
         }
     }
 }
+
 

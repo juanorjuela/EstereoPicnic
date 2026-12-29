@@ -10,9 +10,10 @@ Shader "Hidden/EdgeDetection"
         _EdgeIntensity ("Edge Intensity", Range(0, 1)) = 1.0
         [Toggle] _UseDepth ("Use Depth", Float) = 1
         [Toggle] _UseNormal ("Use Normal", Float) = 1
-        _FadeStart ("Distance Fade Start (m)", Float) = 18.0
-        _FadeEnd ("Distance Fade End (m)", Float) = 85.0
+        _FadeStart ("Distance Fade Start (m)", Float) = 7.0
+        _FadeEnd ("Distance Fade End (m)", Float) = 38.0
         _MinDistanceIntensity ("Min Distance Intensity", Range(0, 1)) = 0.08
+        _MinDistanceThickness ("Min Distance Thickness", Range(0.2, 1)) = 0.55
         _BlurStart ("Background Blur Start (m)", Float) = 50.0
         _BlurEnd ("Background Blur End (m)", Float) = 150.0
         _BlurRadius ("Background Blur Radius (px)", Range(0, 4)) = 1.8
@@ -54,9 +55,6 @@ Shader "Hidden/EdgeDetection"
             TEXTURE2D_X(_BlitTexture);
             SAMPLER(sampler_BlitTexture);
             
-            // _CameraDepthTexture is already declared by DeclareDepthTexture.hlsl
-            // We'll set it via material.SetTexture, but it uses the same global name
-            
             CBUFFER_START(UnityPerMaterial)
                 float4 _EdgeColor;
                 float _EdgeThickness;
@@ -69,6 +67,7 @@ Shader "Hidden/EdgeDetection"
                 float _FadeStart;
                 float _FadeEnd;
                 float _MinDistanceIntensity;
+                float _MinDistanceThickness;
                 float _BlurStart;
                 float _BlurEnd;
                 float _BlurRadius;
@@ -78,7 +77,6 @@ Shader "Hidden/EdgeDetection"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                // Generate fullscreen triangle from vertex ID (for DrawProcedural)
                 output.positionCS = GetFullScreenTriangleVertexPosition(input.vertexID);
                 output.uv = GetFullScreenTriangleTexCoord(input.vertexID);
                 return output;
@@ -86,9 +84,6 @@ Shader "Hidden/EdgeDetection"
 
             float SampleDepth(float2 uv)
             {
-                // Use SampleSceneDepth which accesses _CameraDepthTexture
-                // The texture is set via material.SetTexture in the render pass
-                // but SampleSceneDepth will use the global _CameraDepthTexture
                 return SampleSceneDepth(uv);
             }
 
@@ -97,18 +92,15 @@ Shader "Hidden/EdgeDetection"
                 return SampleSceneNormals(uv);
             }
 
-            float SobelDepth(float2 uv)
+            float SobelDepth(float2 uv, float thickness)
             {
-                float2 texelSize = 1.0 / _ScreenParams.xy * _EdgeThickness;
+                float2 texelSize = 1.0 / _ScreenParams.xy * thickness;
 
-                float depthCenter = SampleDepth(uv);
                 float depthLeft = SampleDepth(uv - float2(texelSize.x, 0));
                 float depthRight = SampleDepth(uv + float2(texelSize.x, 0));
                 float depthUp = SampleDepth(uv - float2(0, texelSize.y));
                 float depthDown = SampleDepth(uv + float2(0, texelSize.y));
 
-                // Convert to linear depth for more stable edge detection.
-                float linearCenter = Linear01Depth(depthCenter, _ZBufferParams);
                 float linearLeft = Linear01Depth(depthLeft, _ZBufferParams);
                 float linearRight = Linear01Depth(depthRight, _ZBufferParams);
                 float linearUp = Linear01Depth(depthUp, _ZBufferParams);
@@ -120,11 +112,10 @@ Shader "Hidden/EdgeDetection"
                 return max(depthHorizontal, depthVertical);
             }
 
-            float SobelNormal(float2 uv)
+            float SobelNormal(float2 uv, float thickness)
             {
-                float2 texelSize = 1.0 / _ScreenParams.xy * _EdgeThickness;
+                float2 texelSize = 1.0 / _ScreenParams.xy * thickness;
                 
-                float3 normalCenter = SampleNormal(uv);
                 float3 normalLeft = SampleNormal(uv - float2(texelSize.x, 0));
                 float3 normalRight = SampleNormal(uv + float2(texelSize.x, 0));
                 float3 normalUp = SampleNormal(uv - float2(0, texelSize.y));
@@ -141,14 +132,12 @@ Shader "Hidden/EdgeDetection"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                // Debug: Show depth visualization
                 if (_DebugShowDepth > 0.5)
                 {
                     float depth = SampleDepth(input.uv);
-                    // If depth is 0 or 1, texture might not be accessible - show red
                     if (depth <= 0.0001 || depth >= 0.9999)
                     {
-                        return half4(1, 0, 0, 1); // Red = depth texture not accessible or all same value
+                        return half4(1, 0, 0, 1);
                     }
                     float linearDepth = Linear01Depth(depth, _ZBufferParams);
                     return half4(linearDepth, linearDepth, linearDepth, 1.0);
@@ -156,26 +145,29 @@ Shader "Hidden/EdgeDetection"
                 
                 half4 color = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_BlitTexture, input.uv);
                 
-                float depthEdge = 0.0;
-                float normalEdge = 0.0;
-                
-                if (_UseDepth > 0.5)
-                {
-                    depthEdge = SobelDepth(input.uv);
-                    depthEdge = step(_DepthThreshold, depthEdge);
-                }
-                
-                if (_UseNormal > 0.5)
-                {
-                    normalEdge = SobelNormal(input.uv);
-                    normalEdge = step(_NormalThreshold, normalEdge);
-                }
-                
                 float rawCenterDepth = SampleDepth(input.uv);
                 float linear01Center = Linear01Depth(rawCenterDepth, _ZBufferParams);
                 float eyeDepth = LinearEyeDepth(rawCenterDepth, _ZBufferParams);
                 float distT = saturate((eyeDepth - _FadeStart) / max(0.001, _FadeEnd - _FadeStart));
                 float distFade = (linear01Center >= 0.999) ? 0.0 : lerp(1.0, _MinDistanceIntensity, distT);
+                // Refine sampling radius with distance so thin stems in middle ground do not merge into thick black bars
+                float effectiveThickness = _EdgeThickness * lerp(1.0, _MinDistanceThickness, distT);
+
+                float depthEdge = 0.0;
+                float normalEdge = 0.0;
+                
+                if (_UseDepth > 0.5)
+                {
+                    depthEdge = SobelDepth(input.uv, effectiveThickness);
+                    depthEdge = step(_DepthThreshold, depthEdge);
+                }
+                
+                if (_UseNormal > 0.5)
+                {
+                    normalEdge = SobelNormal(input.uv, effectiveThickness);
+                    normalEdge = step(_NormalThreshold, normalEdge);
+                }
+                
                 float edge = max(depthEdge, normalEdge) * _EdgeIntensity * distFade;
                 
                 // Subtle depth-aware background blur (far background only, no foreground bleed)
