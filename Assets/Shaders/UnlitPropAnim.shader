@@ -35,6 +35,10 @@ Shader "Custom/UnlitPropAnim"
             float _MaxHeight;
         CBUFFER_END
 
+        // Driven per-renderer via MaterialPropertyBlock by PinwheelProximityManager
+        float _SpinAngle;
+        float _UseExternalAngle;
+
         void ApplyPropAnim(inout float3 posOS, inout float3 normalOS, out float3 posWS)
         {
             float3 objOrigin = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
@@ -46,8 +50,10 @@ Shader "Custom/UnlitPropAnim"
 
             #if defined(_ANIM_SPIN)
                 // Continuous 360-degree fan spin around local X axle (blades lie in local YZ plane centered at 0,0)
+                // Uses accumulated _SpinAngle from PinwheelProximityManager when present so speed changes never pop.
+                float spinAngle = (_UseExternalAngle > 0.5) ? _SpinAngle : t;
                 float s, c;
-                sincos(t, s, c);
+                sincos(spinAngle, s, c);
                 float py = posOS.y;
                 float pz = posOS.z;
                 posOS.y = py * c - pz * s;
