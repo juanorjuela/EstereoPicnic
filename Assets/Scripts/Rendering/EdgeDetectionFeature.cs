@@ -15,6 +15,31 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
         [Tooltip("Overall intensity/opacity of the edge effect (0-1)")]
         [Range(0f, 1f)]
         public float edgeIntensity = 1.0f;
+
+        [Header("Distance Fade")]
+        [Tooltip("Distance in meters from camera where outline starts fading.")]
+        public float fadeStart = 18f;
+
+        [Tooltip("Distance in meters from camera where outline reaches minimum intensity.")]
+        public float fadeEnd = 85f;
+
+        [Tooltip("Minimum outline intensity at fadeEnd and beyond (0 = invisible).")]
+        [Range(0f, 1f)]
+        public float minDistanceIntensity = 0.08f;
+
+        [Header("Subtle Background Blur")]
+        [Tooltip("Enable subtle depth-aware blur on the distant background.")]
+        public bool enableBackgroundBlur = true;
+        [Tooltip("Distance in meters where subtle background blur begins.")]
+        public float blurStart = 50f;
+        [Tooltip("Distance in meters where background blur reaches full strength.")]
+        public float blurEnd = 150f;
+        [Tooltip("Blur sample radius in pixels.")]
+        [Range(0f, 4f)]
+        public float blurRadius = 1.8f;
+        [Tooltip("Blur blend strength (0 = off, 1 = full). Halved automatically on mobile.")]
+        [Range(0f, 1f)]
+        public float blurStrength = 0.65f;
         
         [Header("Edge Detection")]
         [Tooltip("Thickness/sample distance multiplier for edge detection (0-5)")]
@@ -124,6 +149,14 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
             material.SetFloat("_DepthThreshold", settings.depthThreshold);
             material.SetFloat("_NormalThreshold", settings.normalThreshold);
             material.SetFloat("_EdgeIntensity", settings.edgeIntensity);
+            material.SetFloat("_FadeStart", settings.fadeStart);
+            material.SetFloat("_FadeEnd", settings.fadeEnd);
+            material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
+            material.SetFloat("_BlurStart", settings.blurStart);
+            material.SetFloat("_BlurEnd", settings.blurEnd);
+            material.SetFloat("_BlurRadius", settings.blurRadius);
+            float effBlur = settings.enableBackgroundBlur ? (Application.isMobilePlatform ? settings.blurStrength * 0.5f : settings.blurStrength) : 0f;
+            material.SetFloat("_BlurStrength", effBlur);
             material.SetFloat("_UseDepth", settings.useDepth ? 1.0f : 0.0f);
             material.SetFloat("_UseNormal", settings.useNormal ? 1.0f : 0.0f);
 
@@ -188,6 +221,14 @@ public class EdgeDetectionFeature : ScriptableRendererFeature
                 material.SetFloat("_DepthThreshold", settings.depthThreshold);
                 material.SetFloat("_NormalThreshold", settings.normalThreshold);
                 material.SetFloat("_EdgeIntensity", settings.edgeIntensity);
+            material.SetFloat("_FadeStart", settings.fadeStart);
+            material.SetFloat("_FadeEnd", settings.fadeEnd);
+            material.SetFloat("_MinDistanceIntensity", settings.minDistanceIntensity);
+            material.SetFloat("_BlurStart", settings.blurStart);
+            material.SetFloat("_BlurEnd", settings.blurEnd);
+            material.SetFloat("_BlurRadius", settings.blurRadius);
+            float effBlur = settings.enableBackgroundBlur ? (Application.isMobilePlatform ? settings.blurStrength * 0.5f : settings.blurStrength) : 0f;
+            material.SetFloat("_BlurStrength", effBlur);
                 material.SetFloat("_UseDepth", settings.useDepth ? 1.0f : 0.0f);
                 material.SetFloat("_UseNormal", settings.useNormal ? 1.0f : 0.0f);
                 material.SetFloat("_DebugShowDepth", settings.debugShowDepth ? 1.0f : 0.0f);

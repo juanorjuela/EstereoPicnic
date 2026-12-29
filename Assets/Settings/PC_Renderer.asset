@@ -72,6 +72,14 @@ MonoBehaviour:
   settings:
     edgeColor: {r: 0, g: 0, b: 0, a: 1}
     edgeIntensity: 1
+    fadeStart: 18
+    fadeEnd: 85
+    minDistanceIntensity: 0.08
+    enableBackgroundBlur: 1
+    blurStart: 50
+    blurEnd: 150
+    blurRadius: 1.8
+    blurStrength: 0.65
     edgeThickness: 1
     depthThreshold: 1
     normalThreshold: 1

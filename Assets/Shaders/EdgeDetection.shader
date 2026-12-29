@@ -10,6 +10,13 @@ Shader "Hidden/EdgeDetection"
         _EdgeIntensity ("Edge Intensity", Range(0, 1)) = 1.0
         [Toggle] _UseDepth ("Use Depth", Float) = 1
         [Toggle] _UseNormal ("Use Normal", Float) = 1
+        _FadeStart ("Distance Fade Start (m)", Float) = 18.0
+        _FadeEnd ("Distance Fade End (m)", Float) = 85.0
+        _MinDistanceIntensity ("Min Distance Intensity", Range(0, 1)) = 0.08
+        _BlurStart ("Background Blur Start (m)", Float) = 50.0
+        _BlurEnd ("Background Blur End (m)", Float) = 150.0
+        _BlurRadius ("Background Blur Radius (px)", Range(0, 4)) = 1.8
+        _BlurStrength ("Background Blur Strength", Range(0, 1)) = 0.65
     }
     
     SubShader
@@ -59,6 +66,13 @@ Shader "Hidden/EdgeDetection"
                 float _UseDepth;
                 float _UseNormal;
                 float _DebugShowDepth;
+                float _FadeStart;
+                float _FadeEnd;
+                float _MinDistanceIntensity;
+                float _BlurStart;
+                float _BlurEnd;
+                float _BlurRadius;
+                float _BlurStrength;
             CBUFFER_END
 
             Varyings Vert(Attributes input)
@@ -157,8 +171,39 @@ Shader "Hidden/EdgeDetection"
                     normalEdge = step(_NormalThreshold, normalEdge);
                 }
                 
-                float edge = max(depthEdge, normalEdge) * _EdgeIntensity;
+                float rawCenterDepth = SampleDepth(input.uv);
+                float linear01Center = Linear01Depth(rawCenterDepth, _ZBufferParams);
+                float eyeDepth = LinearEyeDepth(rawCenterDepth, _ZBufferParams);
+                float distT = saturate((eyeDepth - _FadeStart) / max(0.001, _FadeEnd - _FadeStart));
+                float distFade = (linear01Center >= 0.999) ? 0.0 : lerp(1.0, _MinDistanceIntensity, distT);
+                float edge = max(depthEdge, normalEdge) * _EdgeIntensity * distFade;
                 
+                // Subtle depth-aware background blur (far background only, no foreground bleed)
+                if (_BlurStrength > 0.001 && linear01Center < 0.999 && eyeDepth > _BlurStart)
+                {
+                    float blurT = saturate((eyeDepth - _BlurStart) / max(0.001, _BlurEnd - _BlurStart)) * _BlurStrength;
+                    float2 bOff = (_BlurRadius / _ScreenParams.xy);
+                    half4 bSum = color;
+                    float bWeight = 1.0;
+                    float2 offsets[4] = {
+                        float2(bOff.x, bOff.y),
+                        float2(-bOff.x, bOff.y),
+                        float2(bOff.x, -bOff.y),
+                        float2(-bOff.x, -bOff.y)
+                    };
+                    [unroll]
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float2 suv = input.uv + offsets[k];
+                        float sRaw = SampleDepth(suv);
+                        float sEye = LinearEyeDepth(sRaw, _ZBufferParams);
+                        float sFar = step(_BlurStart * 0.85, sEye);
+                        bSum += SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_BlitTexture, suv) * sFar;
+                        bWeight += sFar;
+                    }
+                    half4 blurred = bSum / max(1.0, bWeight);
+                    color = lerp(color, blurred, blurT);
+                }
                 return lerp(color, _EdgeColor, edge);
             }
             ENDHLSL
