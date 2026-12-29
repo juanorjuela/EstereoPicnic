@@ -17,6 +17,7 @@ public class FriendHerdFollower : MonoBehaviour
     private static readonly int MovementStateHash = Animator.StringToHash("MovementState");
     private static readonly int MovementXHash = Animator.StringToHash("MovementX");
     private static readonly int MovementZHash = Animator.StringToHash("MovementZ");
+    private static readonly int CycleOffsetHash = Animator.StringToHash("CycleOffset");
 
     [Header("Join & Motion")]
     [SerializeField] private float joyJumpDuration = 0.4f;
@@ -43,6 +44,8 @@ public class FriendHerdFollower : MonoBehaviour
     private bool _usingDanceController;
     private bool _hasLocomotionParams;
     private float _dancePhaseOffset;
+    private float _runCycleOffset;
+    private float _smoothedAnimSpeed;
 
     private Transform _visualRoot;
     private Vector3 _baseVisualScale = Vector3.one;
@@ -168,6 +171,8 @@ public class FriendHerdFollower : MonoBehaviour
         _animator.runtimeAnimatorController = _locomotionController;
         _usingDanceController = false;
         _hasLocomotionParams = HasLocomotionParameters(_animator);
+        if (_hasLocomotionParams)
+            _animator.SetFloat(CycleOffsetHash, _runCycleOffset);
     }
 
     private void SwitchToDance()
@@ -472,14 +477,15 @@ public class FriendHerdFollower : MonoBehaviour
         if (_animator == null || !_animator.enabled || !_hasLocomotionParams)
             return;
 
-        // Normalize against this friend's run speed so walk (~0.33-0.5) and run (~0.85-1.0) match player blend
+        // Normalize against this friend's run speed with light damping so minor steering dips never jitter Walk/Sprint
         float maxRun = Mathf.Max(0.1f, _manager.PlayerRunSpeed * _speedRatio);
-        float normSpeed = Mathf.Clamp01(speed / maxRun);
-        _animator.SetFloat(SpeedHash, normSpeed);
+        float targetNorm = Mathf.Clamp01(speed / maxRun);
+        _smoothedAnimSpeed = Mathf.MoveTowards(_smoothedAnimSpeed, targetNorm, 6f * Time.deltaTime);
+        _animator.SetFloat(SpeedHash, _smoothedAnimSpeed);
         _animator.SetBool(IsGroundedHash, isGrounded);
         _animator.SetInteger(MovementStateHash, movementState);
         _animator.SetFloat(MovementXHash, 0f);
-        _animator.SetFloat(MovementZHash, normSpeed);
+        _animator.SetFloat(MovementZHash, _smoothedAnimSpeed);
     }
 
     private static bool HasLocomotionParameters(Animator anim)
