@@ -1,9 +1,10 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;
 
 /// <summary>
-/// Central manager for the minimal friend system.
-/// Only tracks total collected count and notifies the UI.
+/// Central manager for the friend system.
+/// Tracks collected friends and total friends in the scene, notifying the UI.
 /// </summary>
 public class FriendManager : MonoBehaviour
 {
@@ -13,7 +14,10 @@ public class FriendManager : MonoBehaviour
     public UnityEvent<int> OnFriendCountChanged;
 
     [Header("State")]
+    [SerializeField] private int fallbackTotalFriends = 12;
+
     public int TotalFriendsCollected { get; private set; }
+    public int TotalFriendsInScene { get; private set; }
 
     private void Awake()
     {
@@ -25,12 +29,30 @@ public class FriendManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        TotalFriendsInScene = Mathf.Max(1, fallbackTotalFriends);
     }
 
-    private void Start()
+    private IEnumerator Start()
     {
         OnFriendCountChanged ??= new UnityEvent<int>();
+        // Wait one frame so WorldTiler finishes spawning initial tiles before counting scene NPCs.
+        yield return null;
+        RefreshSceneFriendTotal();
         OnFriendCountChanged.Invoke(TotalFriendsCollected);
+    }
+
+    public void RefreshSceneFriendTotal()
+    {
+        var npcs = FindObjectsByType<FriendNPC>(FindObjectsSortMode.None);
+        int detected = npcs != null ? npcs.Length : 0;
+        if (detected > 0)
+        {
+            TotalFriendsInScene = Mathf.Max(detected, TotalFriendsCollected);
+        }
+        else
+        {
+            TotalFriendsInScene = Mathf.Max(fallbackTotalFriends, TotalFriendsCollected);
+        }
     }
 
     /// <summary>
@@ -39,7 +61,9 @@ public class FriendManager : MonoBehaviour
     public void RegisterFriendCollected()
     {
         TotalFriendsCollected++;
-        OnFriendCountChanged.Invoke(TotalFriendsCollected);
+        if (TotalFriendsCollected > TotalFriendsInScene)
+            TotalFriendsInScene = TotalFriendsCollected;
+
+        OnFriendCountChanged?.Invoke(TotalFriendsCollected);
     }
 }
-

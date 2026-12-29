@@ -1,9 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// Minimal NPC interaction:
+/// NPC interaction:
 /// - Show a random eco tip when player enters trigger.
-/// - Increment global friend counter once per NPC.
+/// - Increment global friend counter once per NPC and join the player's herd ("rebaño").
 /// - Hide speech bubble when player exits trigger.
 /// </summary>
 public class FriendNPC : MonoBehaviour
@@ -23,8 +23,15 @@ public class FriendNPC : MonoBehaviour
     [Tooltip("If true, only objects tagged 'Player' can trigger this NPC.")]
     [SerializeField] private bool requirePlayerTag = false;
 
+    [Header("Herd")]
+    [Tooltip("Automatically hide the speech bubble after this many seconds once the friend joins the herd.")]
+    [SerializeField] private float joinedBubbleDuration = 3.5f;
+
     private SpeechBubbleController activeBubble;
     private bool hasBeenCounted;
+    private float bubbleAutoHideTimer = -1f;
+
+    public bool HasBeenCollected => hasBeenCounted;
 
     private void Awake()
     {
@@ -33,44 +40,65 @@ public class FriendNPC : MonoBehaviour
             speechBubbleAnchor = transform;
         }
 
-        // Unity 3D triggers: at least one colliding object must have a Rigidbody.
-        // CharacterController does NOT count. Static trigger + CharacterController player = no callbacks.
-        // Also: do not add Rigidbody on same GameObject as CharacterController (bad combo).
         EnsureTriggerPhysicsSetup();
+
+        // Enable Animator culling on NPCs for mobile WebGL performance
+        var anim = GetComponentInChildren<Animator>();
+        if (anim != null)
+        {
+            anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        }
     }
 
-    /// <summary>
-    /// Called by <see cref="FriendNPCTriggerRelay"/> on a child, or by Unity on this object if setup allows it.
-    /// </summary>
+    private void Update()
+    {
+        if (bubbleAutoHideTimer > 0f)
+        {
+            bubbleAutoHideTimer -= Time.deltaTime;
+            if (bubbleAutoHideTimer <= 0f && activeBubble != null)
+            {
+                activeBubble.Hide();
+                activeBubble = null;
+            }
+        }
+    }
+
     public void NotifyTriggerEnter(Collider other)
     {
         if (!IsPlayer(other))
             return;
 
-        ShowSpeechBubble();
-
         if (!hasBeenCounted)
         {
             hasBeenCounted = true;
+            ShowSpeechBubble();
+            bubbleAutoHideTimer = joinedBubbleDuration;
+
             if (FriendManager.Instance != null)
             {
                 FriendManager.Instance.RegisterFriendCollected();
             }
+
+            FriendHerdManager.GetOrCreate().AddFriendToHerd(this);
+        }
+        else if (activeBubble == null)
+        {
+            ShowSpeechBubble();
+            bubbleAutoHideTimer = joinedBubbleDuration;
         }
     }
 
-    /// <summary>
-    /// Called by <see cref="FriendNPCTriggerRelay"/> on a child, or by Unity on this object if setup allows it.
-    /// </summary>
     public void NotifyTriggerExit(Collider other)
     {
         if (!IsPlayer(other))
             return;
 
-        if (activeBubble != null)
+        // If still waiting to join or player walks away, hide bubble
+        if (!hasBeenCounted && activeBubble != null)
         {
             activeBubble.Hide();
             activeBubble = null;
+            bubbleAutoHideTimer = -1f;
         }
     }
 
@@ -84,9 +112,6 @@ public class FriendNPC : MonoBehaviour
         NotifyTriggerExit(other);
     }
 
-    /// <summary>
-    /// Ensures trigger messages are delivered when the player uses CharacterController only.
-    /// </summary>
     private void EnsureTriggerPhysicsSetup()
     {
         Collider triggerCol = FindTriggerColliderOnThisObject();
@@ -97,7 +122,6 @@ public class FriendNPC : MonoBehaviour
 
         if (hasCharacterController)
         {
-            // Move trigger to child with kinematic Rigidbody; disable original trigger on parent.
             if (transform.Find(ProximityChildName) != null)
                 return;
 
@@ -127,12 +151,15 @@ public class FriendNPC : MonoBehaviour
 
     private Collider FindTriggerColliderOnThisObject()
     {
-        foreach (var c in GetComponents<Collider>())
+        Collider[] cols = GetComponents<Collider>();
+        for (int i = 0; i < cols.Length; i++)
         {
-            if (c != null && c.isTrigger)
-                return c;
-        }
+            if (cols[i] is CharacterController)
+                continue;
 
+            if (cols[i].isTrigger)
+                return cols[i];
+        }
         return null;
     }
 
@@ -177,7 +204,6 @@ public class FriendNPC : MonoBehaviour
         if (speechBubblePrefab == null || ecoTipsDatabase == null)
             return;
 
-        // Destroy old bubble if still active.
         if (activeBubble != null)
         {
             activeBubble.Hide();
@@ -205,9 +231,6 @@ public class FriendNPC : MonoBehaviour
         if (requirePlayerTag)
             return other.CompareTag("Player");
 
-        // Robust detection for this project:
-        // If tag is not configured, still allow trigger by checking PLAYER_CONTROLLER.
         return other.GetComponentInParent<PLAYER_CONTROLLER>() != null || other.CompareTag("Player");
     }
 }
-

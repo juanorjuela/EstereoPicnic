@@ -2,8 +2,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Simple third-person follow camera. Stays behind the target (no mouse orbit).
-/// Uses target's forward to place camera; optional smoothing and collision pull-in.
+/// Third-person follow camera with smooth herd pullback, gentle bounce FOV boost,
+/// and subtle hard-landing shake.
 /// </summary>
 [RequireComponent(typeof(Camera))]
 public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
@@ -31,16 +31,33 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     [SerializeField] private float minPitch = -10f;
     [SerializeField] private float maxPitch = 60f;
 
+    [Header("Gameplay Juice")]
+    [SerializeField] private float bounceFovBoost = 6.5f;
+    [SerializeField] private float fovSmoothSpeed = 5.5f;
+    [SerializeField] private float herdPullbackPerFriend = 0.25f;
+    [SerializeField] private float maxHerdPullback = 3.5f;
+    [SerializeField] private float hardLandingSpeedThreshold = 18f;
+    [SerializeField] private float landingShakeDuration = 0.10f;
+    [SerializeField] private float landingShakeIntensity = 0.10f;
+
+    private Camera _camera;
+    private PLAYER_CONTROLLER _player;
+    private float _baseFov = 56.9f;
     private float _currentDistance;
     private float _yaw;
     private float _pitch;
+    private float _shakeTimer;
 
     private void Awake()
     {
+        _camera = GetComponent<Camera>();
+        if (_camera != null)
+            _baseFov = _camera.fieldOfView;
+
         _currentDistance = distance;
         if (target != null)
         {
-            // Initialize yaw so camera starts behind the target.
+            _player = target.GetComponent<PLAYER_CONTROLLER>();
             Vector3 flatForward = target.forward;
             flatForward.y = 0f;
             if (flatForward.sqrMagnitude > 0.001f)
@@ -51,58 +68,100 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
         _pitch = pitchAngle;
     }
 
+    private void OnEnable()
+    {
+        if (_player == null && target != null)
+            _player = target.GetComponent<PLAYER_CONTROLLER>();
+        if (_player != null)
+            _player.OnPlayerLanded += HandlePlayerLanded;
+    }
+
+    private void OnDisable()
+    {
+        if (_player != null)
+            _player.OnPlayerLanded -= HandlePlayerLanded;
+    }
+
+    private void HandlePlayerLanded(float impactSpeed)
+    {
+        if (impactSpeed >= hardLandingSpeedThreshold)
+        {
+            _shakeTimer = landingShakeDuration;
+        }
+    }
+
     private void LateUpdate()
     {
         if (target == null) return;
 
-        // Update orbit from mouse/trackball input if enabled.
+        float dt = Time.deltaTime;
+
         if (useMouseOrbit && Mouse.current != null)
         {
             Vector2 delta = Mouse.current.delta.ReadValue();
-            float dt = Time.deltaTime;
             _yaw += delta.x * mouseXSensitivity * dt;
             _pitch -= delta.y * mouseYSensitivity * dt;
             _pitch = Mathf.Clamp(_pitch, minPitch, maxPitch);
         }
+
+        // Dynamic pullback as herd grows so the trailing friends stay visible
+        int herdCount = FriendHerdManager.Instance != null ? FriendHerdManager.Instance.HerdCount : 0;
+        float extraDist = Mathf.Min(herdCount * herdPullbackPerFriend, maxHerdPullback);
+        float desiredBaseDistance = distance + extraDist;
 
         Quaternion orbitRotation = Quaternion.Euler(_pitch, _yaw, 0f);
 
         Vector3 targetPos = target.position + Vector3.up * heightOffset;
         Vector3 cameraDir = orbitRotation * Vector3.forward;
 
-        Vector3 desiredPos = targetPos - cameraDir * distance;
+        Vector3 desiredPos = targetPos - cameraDir * desiredBaseDistance;
         Vector3 toCamera = desiredPos - targetPos;
         float desiredDist = toCamera.magnitude;
 
         if (Physics.SphereCast(targetPos, collisionRadius, toCamera.normalized, out RaycastHit hit, desiredDist, collisionLayerMask))
             _currentDistance = Mathf.Max(hit.distance - collisionRadius, 0.5f);
         else
-            _currentDistance = Mathf.Lerp(_currentDistance, distance, followSmoothTime * Time.deltaTime);
+            _currentDistance = Mathf.Lerp(_currentDistance, desiredBaseDistance, followSmoothTime * dt);
 
-        _currentDistance = Mathf.Clamp(_currentDistance, 0.5f, distance);
+        _currentDistance = Mathf.Clamp(_currentDistance, 0.5f, desiredBaseDistance);
         Vector3 finalPos = targetPos - cameraDir * _currentDistance;
 
-        transform.position = Vector3.Lerp(transform.position, finalPos, followSmoothTime * Time.deltaTime);
+        // Subtle landing shake (0.1s, hard landings only)
+        if (_shakeTimer > 0f)
+        {
+            _shakeTimer -= dt;
+            float decay = Mathf.Clamp01(_shakeTimer / Mathf.Max(0.01f, landingShakeDuration));
+            float amp = landingShakeIntensity * decay;
+            finalPos += new Vector3(
+                (Mathf.PerlinNoise(Time.time * 45f, 0f) - 0.5f) * 2f * amp,
+                (Mathf.PerlinNoise(0f, Time.time * 45f) - 0.5f) * 2f * amp,
+                0f
+            );
+        }
+
+        transform.position = Vector3.Lerp(transform.position, finalPos, followSmoothTime * dt);
 
         Vector3 lookDir = targetPos - transform.position;
         if (lookDir.sqrMagnitude > 0.01f)
         {
             Quaternion targetRot = Quaternion.LookRotation(lookDir);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothTime * Time.deltaTime);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSmoothTime * dt);
+        }
+
+        // Smooth FOV boost while rising on a trampoline bounce
+        if (_camera != null)
+        {
+            bool risingBounce = _player != null && _player.IsBouncing && _player.VerticalVelocity > 1.5f;
+            float targetFov = risingBounce ? _baseFov + bounceFovBoost : _baseFov;
+            _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, targetFov, fovSmoothSpeed * dt);
         }
     }
 
-    private void OnDrawGizmosSelected()
+    private void OnValidate()
     {
-        if (target == null) return;
-        Vector3 targetPos = target.position + Vector3.up * heightOffset;
-        Vector3 back = -target.forward;
-        back.y = 0f;
-        back.Normalize();
-        Vector3 cameraDir = Quaternion.Euler(pitchAngle, 0f, 0f) * back;
-        Vector3 camPos = targetPos - cameraDir * distance;
-        Gizmos.color = Color.yellow;
-        Gizmos.DrawLine(targetPos, camPos);
-        Gizmos.DrawWireSphere(camPos, collisionRadius);
+        distance = Mathf.Max(0.5f, distance);
+        followSmoothTime = Mathf.Max(0.01f, followSmoothTime);
+        rotationSmoothTime = Mathf.Max(0.01f, rotationSmoothTime);
+        collisionRadius = Mathf.Max(0.05f, collisionRadius);
     }
 }
