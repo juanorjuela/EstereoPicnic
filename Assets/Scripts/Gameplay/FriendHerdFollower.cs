@@ -78,6 +78,7 @@ public class FriendHerdFollower : MonoBehaviour
     private float _groundY;
     private Vector3 _velocityXZ;
     private float _flowerDistAccum;
+    private float _waterDistAccum;
     private Vector3 _lastPos;
     private float _lastTrampolineTime = -10f;
 
@@ -307,6 +308,12 @@ public class FriendHerdFollower : MonoBehaviour
             baseTargetSpeed = _manager.PlayerRunSpeed * _manager.FarBoostSpeedMultiplier;
         }
 
+        var waterMgr = WaterRippleManager.Instance;
+        if (waterMgr != null && waterMgr.IsInWater(currentPos, _isGrounded))
+        {
+            baseTargetSpeed *= waterMgr.WaterSpeedMultiplier;
+        }
+
         bool settledIdle = playerIdle && _isGrounded && distToSlot <= settleDistance && separation.sqrMagnitude < 0.04f;
 
         if (settledIdle)
@@ -399,6 +406,11 @@ public class FriendHerdFollower : MonoBehaviour
                         _baseVisualScale.z * 1.12f
                     );
                 }
+                if (waterMgr != null && waterMgr.IsFeetAtWaterHeight(currentPos))
+                {
+                    waterMgr.SpawnRipple(currentPos, 1.1f, false);
+                    waterMgr.EmitSplash(currentPos, 0.95f, true, false);
+                }
             }
         }
         else
@@ -419,6 +431,18 @@ public class FriendHerdFollower : MonoBehaviour
                 if (FlowerBloomManager.Instance != null)
                 {
                     FlowerBloomManager.Instance.TrySpawnFriendFlower(currentPos, _friendColor);
+                }
+            }
+
+            if (waterMgr != null && waterMgr.IsInWater(currentPos, true) && horizSpeed > 0.35f)
+            {
+                _waterDistAccum += moved;
+                if (_waterDistAccum >= 0.95f)
+                {
+                    _waterDistAccum = 0f;
+                    float strength = shouldRun ? 0.85f : 0.55f;
+                    waterMgr.SpawnRipple(currentPos, strength, false);
+                    waterMgr.EmitSplash(currentPos, strength, false, false);
                 }
             }
         }

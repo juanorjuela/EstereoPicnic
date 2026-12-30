@@ -310,6 +310,9 @@ public class FlowerBloomManager : MonoBehaviour
 
     private void SpawnFlowerAt(Vector3 basePos, bool useTint, Color tint)
     {
+        if (WaterRippleManager.Instance != null && WaterRippleManager.Instance.IsFeetAtWaterHeight(basePos))
+            return;
+
         Vector3 jittered = new Vector3(
             basePos.x + Random.Range(-positionJitter, positionJitter),
             basePos.y + 2.5f,

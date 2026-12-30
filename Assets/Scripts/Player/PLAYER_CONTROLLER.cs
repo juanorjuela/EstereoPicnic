@@ -124,6 +124,12 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private float _animFreezeTimer;
     private bool _wasGrounded = true;
 
+    // Shallow lagoon water state
+    private bool _isInWater;
+    private float _waterRippleDistAccum;
+    private Vector3 _lastWaterPos;
+    private bool _hasLastWaterPos;
+
     // Visual squash/stretch (applied to animator child only, never to CharacterController root)
     private Transform _visualRoot;
     private Vector3 _baseVisualScale = Vector3.one;
@@ -155,6 +161,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     public float GravityMultiplier => gravityMultiplier;
     public bool IsBouncing => _isBouncing;
     public int BounceCombo => _bounceCombo;
+    public bool IsInWater => _isInWater;
 
     public event Action OnPlayerJumped;
     public event Action<float, int> OnPlayerBounced;
@@ -369,6 +376,13 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     /// Probes distance from the CharacterController feet to the nearest non-self ground collider.
     /// Returns a large value (maxDistance) if no ground is found within range.
     /// </summary>
+    private Vector3 GetFeetWorldPosition()
+    {
+        if (_controller == null)
+            return transform.position;
+        return transform.position + _controller.center - Vector3.up * (_controller.height * 0.5f);
+    }
+
     private float ProbeDistanceToGround(float maxDistance)
     {
         if (_controller == null)
@@ -525,10 +539,18 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
         _moveDirection = (camForward * _moveInput.y + camRight * _moveInput.x).normalized;
 
+        var waterMgr = WaterRippleManager.Instance;
+        _isInWater = waterMgr != null && waterMgr.IsInWater(GetFeetWorldPosition(), isGrounded);
+
         if (inputMagnitude > 0.001f)
-            _currentSpeed = _sprintHeld ? runSpeed : walkSpeed;
+        {
+            float baseSpd = _sprintHeld ? runSpeed : walkSpeed;
+            _currentSpeed = _isInWater ? baseSpd * waterMgr.WaterSpeedMultiplier : baseSpd;
+        }
         else
+        {
             _currentSpeed = 0f;
+        }
 
         float horizontalControl = (!isGrounded && _isBouncing) ? _bounceAirControl : 1f;
         Vector3 motion = _moveDirection * (_currentSpeed * horizontalControl) * dt;
@@ -605,6 +627,17 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
             OnPlayerLanded?.Invoke(impactSpeed);
 
+            if (waterMgr != null)
+            {
+                Vector3 landFeet = GetFeetWorldPosition();
+                if (waterMgr.IsFeetAtWaterHeight(landFeet))
+                {
+                    float splashScale = Mathf.Clamp(impactSpeed / 12f, 0.85f, 1.55f);
+                    waterMgr.SpawnRipple(landFeet, 1.35f * splashScale, true);
+                    waterMgr.EmitSplash(landFeet, splashScale, true, true);
+                }
+            }
+
             if (Time.time - _lastBounceTime > 0.2f)
             {
                 _isBouncing = false;
@@ -619,6 +652,34 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
         _wasGrounded = postMoveGrounded;
         _wasAnimGrounded = _animGrounded;
+
+        // Shallow lagoon ripples & splashes while wading/running in water
+        if (waterMgr != null)
+        {
+            Vector3 feetPos = GetFeetWorldPosition();
+            _isInWater = waterMgr.IsInWater(feetPos, postMoveGrounded);
+            if (_isInWater && _currentSpeed > 0.3f && _hasLastWaterPos)
+            {
+                float stepDist = Vector2.Distance(
+                    new Vector2(transform.position.x, transform.position.z),
+                    new Vector2(_lastWaterPos.x, _lastWaterPos.z)
+                );
+                if (stepDist < 5f)
+                {
+                    _waterRippleDistAccum += stepDist;
+                    float emitInterval = _sprintHeld ? 0.65f : 0.95f;
+                    if (_waterRippleDistAccum >= emitInterval)
+                    {
+                        _waterRippleDistAccum = 0f;
+                        float strength = _sprintHeld ? 1.0f : 0.65f;
+                        waterMgr.SpawnRipple(feetPos, strength, true);
+                        waterMgr.EmitSplash(feetPos, strength, false, true);
+                    }
+                }
+            }
+        }
+        _lastWaterPos = transform.position;
+        _hasLastWaterPos = true;
 
         float targetLeanDeg = 0f;
         if (_moveDirection.sqrMagnitude > 0.0001f)
@@ -676,7 +737,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
                 float camYaw = _cameraController != null ? _cameraController.ReferenceYaw : 0f;
                 Vector3 p = transform.position;
                 Debug.Log(
-                    $"[UMD_TRACK] t={Time.time:F2} pos=({p.x:F2},{p.y:F2},{p.z:F2}) playerYaw={transform.eulerAngles.y:F1} camYaw={camYaw:F1} moveYaw={activeMoveYaw:F1} ccGnd={postMoveGrounded} animGnd={_animGrounded} dist={_distToGround:F2} vy={_verticalVelocity:F1} near={nearGround} state={animState}"
+                    $"[UMD_TRACK] t={Time.time:F2} pos=({p.x:F2},{p.y:F2},{p.z:F2}) playerYaw={transform.eulerAngles.y:F1} camYaw={camYaw:F1} moveYaw={activeMoveYaw:F1} ccGnd={postMoveGrounded} animGnd={_animGrounded} dist={_distToGround:F2} vy={_verticalVelocity:F1} near={nearGround} state={animState} inWater={_isInWater} spd={_currentSpeed:F2}"
                 );
             }
         }
