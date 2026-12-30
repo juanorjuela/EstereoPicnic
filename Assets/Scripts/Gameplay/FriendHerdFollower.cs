@@ -442,7 +442,8 @@ public class FriendHerdFollower : MonoBehaviour
                     _waterDistAccum = 0f;
                     float strength = shouldRun ? 0.85f : 0.55f;
                     waterMgr.SpawnRipple(currentPos, strength, false);
-                    waterMgr.EmitSplash(currentPos, strength, false, false);
+                    bool friendRunning = horizSpeed > (_manager != null ? _manager.PlayerWalkSpeed * 1.15f : 4.5f);
+                    waterMgr.EmitSplash(currentPos, strength, false, false, friendRunning);
                 }
             }
         }

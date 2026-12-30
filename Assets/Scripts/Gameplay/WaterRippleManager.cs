@@ -164,7 +164,7 @@ public class WaterRippleManager : MonoBehaviour
         Shader.SetGlobalFloat(WaterRippleTimeId, now);
     }
 
-    public void EmitSplash(Vector3 worldPos, float intensity = 1.0f, bool isLanding = false, bool isPlayer = false)
+    public void EmitSplash(Vector3 worldPos, float intensity = 1.0f, bool isLanding = false, bool isPlayer = false, bool isRunning = true)
     {
         float now = Time.time;
         if (!isPlayer)
@@ -180,7 +180,7 @@ public class WaterRippleManager : MonoBehaviour
         if (pool != null)
         {
             Vector3 splashPos = new Vector3(worldPos.x, waterLevel + 0.04f, worldPos.z);
-            pool.EmitSplash(splashPos, intensity, isLanding);
+            pool.EmitSplash(splashPos, intensity, isLanding, isRunning);
         }
     }
 }

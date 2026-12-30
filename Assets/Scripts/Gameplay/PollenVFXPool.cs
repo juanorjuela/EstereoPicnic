@@ -2,14 +2,15 @@ using UnityEngine;
 
 /// <summary>
 /// Single shared zero-allocation ParticleSystem for trampoline mushroom pollen bursts.
-/// Keeps mobile burst counts <= 24 to prevent overdraw.
+/// Uses Custom/SoftRoundParticle (Resources/VFX/SoftPollenMat) so pollen renders as soft round
+/// glowing motes rather than opaque squares. Keeps mobile burst counts <= 24.
 /// </summary>
 public class PollenVFXPool : MonoBehaviour
 {
     private static PollenVFXPool _instance;
 
     [SerializeField] private int burstCountDesktop = 16;
-    [SerializeField] private int burstCountMobile = 12;
+    [SerializeField] private int burstCountMobile = 10;
 
     private ParticleSystem _ps;
 
@@ -48,9 +49,9 @@ public class PollenVFXPool : MonoBehaviour
         main.playOnAwake = false;
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.95f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 6.0f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.20f, 0.42f);
-        main.gravityModifier = 0.45f;
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 5.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.22f);
+        main.gravityModifier = 0.35f;
         main.maxParticles = 80;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
 
@@ -65,22 +66,32 @@ public class PollenVFXPool : MonoBehaviour
         sizeOverLifetime.enabled = true;
         sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
             new Keyframe(0f, 0.5f),
-            new Keyframe(0.2f, 1.1f),
+            new Keyframe(0.2f, 1.0f),
             new Keyframe(1f, 0f)
         ));
 
+        var colorOverLifetime = _ps.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        var alphaGrad = new Gradient();
+        alphaGrad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.8f, 0.55f), new GradientAlphaKey(0f, 1f) }
+        );
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(alphaGrad);
+
         var renderer = GetComponent<ParticleSystemRenderer>();
-        Shader urpUnlit = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (urpUnlit == null)
-            urpUnlit = Shader.Find("Particles/Standard Unlit");
-        if (urpUnlit == null)
-            urpUnlit = Shader.Find("Sprites/Default");
-        if (urpUnlit != null)
+        Material mat = Resources.Load<Material>("VFX/SoftPollenMat");
+        if (mat == null)
         {
-            var mat = new Material(urpUnlit);
-            mat.color = Color.white;
-            renderer.sharedMaterial = mat;
+            Shader s = Shader.Find("Custom/SoftRoundParticle");
+            if (s != null)
+            {
+                mat = new Material(s);
+                mat.SetFloat("_SoftInner", 0.15f);
+            }
         }
+        if (mat != null)
+            renderer.sharedMaterial = mat;
     }
 
     public void EmitPollen(Vector3 worldPos, Color capColor)

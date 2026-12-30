@@ -673,7 +673,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
                         _waterRippleDistAccum = 0f;
                         float strength = _sprintHeld ? 1.0f : 0.65f;
                         waterMgr.SpawnRipple(feetPos, strength, true);
-                        waterMgr.EmitSplash(feetPos, strength, false, true);
+                        waterMgr.EmitSplash(feetPos, strength, false, true, _sprintHeld);
                     }
                 }
             }
