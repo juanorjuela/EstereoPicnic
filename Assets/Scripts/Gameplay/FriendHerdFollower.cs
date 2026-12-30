@@ -18,6 +18,9 @@ public class FriendHerdFollower : MonoBehaviour
     private static readonly int MovementXHash = Animator.StringToHash("MovementX");
     private static readonly int MovementZHash = Animator.StringToHash("MovementZ");
     private static readonly int CycleOffsetHash = Animator.StringToHash("CycleOffset");
+    private static readonly int JumpStartHash = Animator.StringToHash("JumpStart");
+    private static readonly int NearGroundHash = Animator.StringToHash("NearGround");
+    private static readonly int VerticalVelocityHash = Animator.StringToHash("VerticalVelocity");
 
     [Header("Join & Motion")]
     [SerializeField] private float joyJumpDuration = 0.4f;
@@ -33,6 +36,14 @@ public class FriendHerdFollower : MonoBehaviour
     [SerializeField] private float personalJumpDelay = 0.12f;
     [Tooltip("Individual jump height multiplier for subtle vertical variation.")]
     [SerializeField] private float jumpHeightMultiplier = 1.0f;
+    [Tooltip("Minimum height above ground (meters) before an unintended drop plays airborne animation.")]
+    [SerializeField] private float fallAnimMinHeight = 0.55f;
+    [Tooltip("Seconds ungrounded before an unintended drop plays airborne animation.")]
+    [SerializeField] private float airborneCoyoteTime = 0.16f;
+    [Tooltip("Distance to ground (meters) while falling that triggers landing anticipation.")]
+    [SerializeField] private float landAnticipateDistance = 1.5f;
+    [Tooltip("Predicted time to impact (seconds) while falling that triggers landing anticipation.")]
+    [SerializeField] private float landAnticipateTime = 0.16f;
 
     [Header("Flowers")]
     [SerializeField] private float flowerDropDistance = 2.4f;
@@ -43,6 +54,11 @@ public class FriendHerdFollower : MonoBehaviour
     private RuntimeAnimatorController _locomotionController;
     private bool _usingDanceController;
     private bool _hasLocomotionParams;
+    private bool _hasJumpStartParam;
+    private bool _hasNearGroundParam;
+    private bool _hasVerticalVelocityParam;
+    private bool _pendingJumpTrigger;
+    private float _ungroundedTimer;
     private float _dancePhaseOffset;
     private float _runCycleOffset;
     private float _smoothedAnimSpeed;
@@ -124,6 +140,7 @@ public class FriendHerdFollower : MonoBehaviour
         _inJoyJump = true;
         _joinTimer = 0f;
         _isGrounded = false;
+        _pendingJumpTrigger = true;
     }
 
     public void ScheduleWaveJump(float delay, float launchVelocity)
@@ -149,6 +166,7 @@ public class FriendHerdFollower : MonoBehaviour
         float g = Mathf.Abs(Physics.gravity.y) * gravMult;
         _verticalVelocity = Mathf.Sqrt(2f * (baseJumpHeight * heightMultiplier) * g);
         _isGrounded = false;
+        _pendingJumpTrigger = true;
 
         if (_visualRoot != null)
         {
@@ -170,7 +188,7 @@ public class FriendHerdFollower : MonoBehaviour
 
         _animator.runtimeAnimatorController = _locomotionController;
         _usingDanceController = false;
-        _hasLocomotionParams = HasLocomotionParameters(_animator);
+        CacheLocomotionParameters(_animator);
         if (_hasLocomotionParams)
             _animator.SetFloat(CycleOffsetHash, _runCycleOffset);
     }
@@ -223,7 +241,9 @@ public class FriendHerdFollower : MonoBehaviour
                 );
             }
 
-            UpdateLocomotionAnimator(0f, false, 4);
+            float joyDist = Mathf.Max(0f, p.y - _groundY);
+            bool joyNear = t > 0.7f && joyDist <= landAnticipateDistance;
+            UpdateLocomotionAnimator(0f, false, 4, joyNear, t < 0.5f ? 8f : -8f);
 
             if (t >= 1f)
             {
@@ -347,6 +367,7 @@ public class FriendHerdFollower : MonoBehaviour
                     SwitchToLocomotion();
                     _verticalVelocity = _pendingWaveJumpVelocity;
                     _isGrounded = false;
+                    _pendingJumpTrigger = true;
                     if (_visualRoot != null)
                     {
                         _visualRoot.localScale = new Vector3(
@@ -422,7 +443,32 @@ public class FriendHerdFollower : MonoBehaviour
             else
                 moveState = 1;
 
-            UpdateLocomotionAnimator(horizSpeed, _isGrounded, moveState);
+            float heightAboveGround = Mathf.Max(0f, currentPos.y - _groundY);
+            bool animGrounded = _isGrounded;
+            if (!_isGrounded)
+            {
+                _ungroundedTimer += dt;
+            }
+            else
+            {
+                if (heightAboveGround > fallAnimMinHeight)
+                {
+                    _ungroundedTimer += dt;
+                    if (_ungroundedTimer >= airborneCoyoteTime)
+                        animGrounded = false;
+                }
+                else
+                {
+                    _ungroundedTimer = 0f;
+                }
+            }
+            bool nearGround = animGrounded;
+            if (!animGrounded && _verticalVelocity < -0.5f)
+            {
+                float predicted = heightAboveGround / Mathf.Max(1f, -_verticalVelocity);
+                nearGround = heightAboveGround <= landAnticipateDistance || predicted <= landAnticipateTime;
+            }
+            UpdateLocomotionAnimator(horizSpeed, animGrounded, moveState, nearGround, _verticalVelocity);
         }
     }
 
@@ -472,7 +518,7 @@ public class FriendHerdFollower : MonoBehaviour
         }
     }
 
-    private void UpdateLocomotionAnimator(float speed, bool isGrounded, int movementState)
+    private void UpdateLocomotionAnimator(float speed, bool isGrounded, int movementState, bool nearGround = true, float verticalVel = 0f)
     {
         if (_animator == null || !_animator.enabled || !_hasLocomotionParams)
             return;
@@ -486,19 +532,32 @@ public class FriendHerdFollower : MonoBehaviour
         _animator.SetInteger(MovementStateHash, movementState);
         _animator.SetFloat(MovementXHash, 0f);
         _animator.SetFloat(MovementZHash, _smoothedAnimSpeed);
+        if (_hasNearGroundParam) _animator.SetBool(NearGroundHash, nearGround);
+        if (_hasVerticalVelocityParam) _animator.SetFloat(VerticalVelocityHash, verticalVel);
+        if (_pendingJumpTrigger)
+        {
+            _pendingJumpTrigger = false;
+            if (_hasJumpStartParam) _animator.SetTrigger(JumpStartHash);
+        }
     }
 
-    private static bool HasLocomotionParameters(Animator anim)
+    private void CacheLocomotionParameters(Animator anim)
     {
+        _hasLocomotionParams = false;
+        _hasJumpStartParam = false;
+        _hasNearGroundParam = false;
+        _hasVerticalVelocityParam = false;
         if (anim == null || anim.runtimeAnimatorController == null)
-            return false;
+            return;
 
         var pars = anim.parameters;
         for (int i = 0; i < pars.Length; i++)
         {
-            if (pars[i].nameHash == SpeedHash)
-                return true;
+            int h = pars[i].nameHash;
+            if (h == SpeedHash) _hasLocomotionParams = true;
+            else if (h == JumpStartHash) _hasJumpStartParam = true;
+            else if (h == NearGroundHash) _hasNearGroundParam = true;
+            else if (h == VerticalVelocityHash) _hasVerticalVelocityParam = true;
         }
-        return false;
     }
 }

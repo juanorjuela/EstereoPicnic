@@ -4,8 +4,10 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Third-person player controller: WASD (camera-relative), Shift to run, Space / Touch to jump.
-/// Uses CharacterController and drives Animator (Speed, IsGrounded, MovementState, MovementX/Z).
-/// Extended cleanly for trampoline mushroom bounce curves, squash & stretch, and gameplay events.
+/// Uses CharacterController and drives Animator (Speed, IsGrounded, MovementState, MovementX/Z,
+/// JumpStart, NearGround, VerticalVelocity).
+/// Extended cleanly for trampoline mushroom bounce curves, squash & stretch, ground-stick on hills,
+/// and gameplay events.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class PLAYER_CONTROLLER : MonoBehaviour
@@ -25,11 +27,27 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     [Header("Gravity")]
     [SerializeField] private float gravityMultiplier = 2f;
 
-    [Header("Jump")]
+    [Header("Ground Stick & Anti-False-Jump")]
+    [Tooltip("Downward stick velocity while grounded so running downhill stays glued to slopes.")]
+    [SerializeField] private float groundStickVelocity = 6f;
+    [Tooltip("Max downhill step-down snap distance (meters) when cresting a slope without jumping.")]
+    [SerializeField] private float stepDownDistance = 0.65f;
+    [Tooltip("Seconds ungrounded before an unintended fall triggers airborne animation.")]
+    [SerializeField] private float airborneCoyoteTime = 0.16f;
+    [Tooltip("Minimum height above ground (meters) required to trigger airborne animation without an explicit jump.")]
+    [SerializeField] private float fallAnimMinHeight = 0.55f;
+    [Tooltip("Layer mask for ground proximity SphereCast (ignores IgnoreRaycast/UI/Water).")]
+    [SerializeField] private LayerMask groundProbeMask = ~((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5));
+
+    [Header("Jump & Landing Anticipation")]
     [Tooltip("Allow jump when grounded (Spacebar / Touch button).")]
     [SerializeField] private bool enableJump = true;
     [Tooltip("Jump height in meters. Initial upward velocity is derived from this and gravity.")]
     [SerializeField] private float jumpHeight = 10.8f;
+    [Tooltip("Distance to ground (meters) while falling that triggers the landing anticipation animation.")]
+    [SerializeField] private float landAnticipateDistance = 1.5f;
+    [Tooltip("Predicted time to impact (seconds) while falling that triggers the landing anticipation animation.")]
+    [SerializeField] private float landAnticipateTime = 0.16f;
 
     [Header("Animation")]
     [Tooltip("Optional. Auto-finds on this object or in children if not set.")]
@@ -52,6 +70,9 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private static readonly int MovementStateHash = Animator.StringToHash("MovementState");
     private static readonly int MovementXHash = Animator.StringToHash("MovementX");
     private static readonly int MovementZHash = Animator.StringToHash("MovementZ");
+    private static readonly int JumpStartHash = Animator.StringToHash("JumpStart");
+    private static readonly int NearGroundHash = Animator.StringToHash("NearGround");
+    private static readonly int VerticalVelocityHash = Animator.StringToHash("VerticalVelocity");
 
     private CharacterController _controller;
     private Camera _camera;
@@ -66,6 +87,21 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private float _currentSpeed;
     private bool _jumpRequested;
     private float _lastJumpPressTime = -10f;
+
+    // Ground stick & anti-false-airborne state
+    private readonly RaycastHit[] _groundHits = new RaycastHit[8];
+    private bool _animGrounded = true;
+    private bool _wasAnimGrounded = true;
+    private bool _explicitJumpActive;
+    private float _jumpGraceTimer;
+    private float _ungroundedTimer;
+    private float _distToGround;
+    private bool _pendingJumpTrigger;
+    private bool _hasJumpStartParam;
+    private bool _hasNearGroundParam;
+    private bool _hasVerticalVelocityParam;
+    private bool _trackTelemetry;
+    private float _telemetryTimer;
 
     // Trampoline bounce state
     private bool _isBouncing;
@@ -100,8 +136,11 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     public float RunSpeed => runSpeed;
     public bool IsSprinting => _sprintHeld;
     public Vector3 MoveDirection => _moveDirection;
+    public Vector2 RawMoveInput => _moveInput;
     public static bool InputBlocked { get; set; }
     public bool IsGrounded { get; private set; } = true;
+    public bool AnimGrounded => _animGrounded;
+    public float DistanceToGround => _distToGround;
     public float VerticalVelocity => _verticalVelocity;
     public float JumpHeight => jumpHeight;
     public float GravityMultiplier => gravityMultiplier;
@@ -119,6 +158,8 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         _controller = GetComponent<CharacterController>();
         _camera = Camera.main;
         _input = new InputSystem_Actions();
+        _trackTelemetry = !string.IsNullOrEmpty(Application.absoluteURL) &&
+                          Application.absoluteURL.IndexOf("debugTrack=1", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private void Start()
@@ -140,14 +181,18 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             {
                 _visualRoot = animator.transform;
                 _baseVisualScale = _visualRoot.localScale;
-            _baseVisualLocalRot = _visualRoot.localRotation;
+                _baseVisualLocalRot = _visualRoot.localRotation;
             }
+
+            CacheOptionalAnimatorParams();
 
             animator.SetFloat(SpeedHash, 0f);
             animator.SetBool(IsGroundedHash, true);
             animator.SetInteger(MovementStateHash, 0);
             animator.SetFloat(MovementXHash, 0f);
             animator.SetFloat(MovementZHash, 0f);
+            if (_hasNearGroundParam) animator.SetBool(NearGroundHash, true);
+            if (_hasVerticalVelocityParam) animator.SetFloat(VerticalVelocityHash, 0f);
         }
 
         if (debugAnimator)
@@ -156,6 +201,23 @@ public class PLAYER_CONTROLLER : MonoBehaviour
                 Debug.LogWarning("[PLAYER_CONTROLLER] Animator not found on " + gameObject.name);
             else
                 Debug.Log("[PLAYER_CONTROLLER] Animator found and enabled: " + animator.gameObject.name);
+        }
+    }
+
+    private void CacheOptionalAnimatorParams()
+    {
+        _hasJumpStartParam = false;
+        _hasNearGroundParam = false;
+        _hasVerticalVelocityParam = false;
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+
+        var pars = animator.parameters;
+        for (int i = 0; i < pars.Length; i++)
+        {
+            int h = pars[i].nameHash;
+            if (h == JumpStartHash) _hasJumpStartParam = true;
+            else if (h == NearGroundHash) _hasNearGroundParam = true;
+            else if (h == VerticalVelocityHash) _hasVerticalVelocityParam = true;
         }
     }
 
@@ -247,6 +309,12 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         _isBouncing = true;
         _jumpRequested = false;
 
+        _explicitJumpActive = true;
+        _jumpGraceTimer = 0.12f;
+        _animGrounded = false;
+        _ungroundedTimer = 0f;
+        _pendingJumpTrigger = true;
+
         _verticalVelocity = Mathf.Sqrt(2f * (jumpHeight * effectiveMultiplier) * Mathf.Abs(Physics.gravity.y) * gravityMultiplier);
 
         // Launch stretch: Y=1.2, XZ=0.9
@@ -288,6 +356,44 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         return Vector2.ClampMagnitude(scaled, 1f);
     }
 
+    /// <summary>
+    /// Probes distance from the CharacterController feet to the nearest non-self ground collider.
+    /// Returns a large value (maxDistance) if no ground is found within range.
+    /// </summary>
+    private float ProbeDistanceToGround(float maxDistance)
+    {
+        if (_controller == null)
+            return maxDistance;
+
+        float radius = Mathf.Max(0.12f, _controller.radius * 0.9f);
+        Vector3 feetWorld = transform.position + _controller.center - Vector3.up * (_controller.height * 0.5f);
+        const float startLift = 0.15f;
+        Vector3 origin = feetWorld + Vector3.up * (radius + startLift);
+
+        int count = Physics.SphereCastNonAlloc(
+            origin,
+            radius,
+            Vector3.down,
+            _groundHits,
+            maxDistance + startLift,
+            groundProbeMask,
+            QueryTriggerInteraction.Ignore
+        );
+
+        float closest = maxDistance;
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = _groundHits[i].collider;
+            if (col == null || col.transform == transform || col.transform.IsChildOf(transform))
+                continue;
+
+            float d = Mathf.Max(0f, _groundHits[i].distance - startLift);
+            if (d < closest)
+                closest = d;
+        }
+        return closest;
+    }
+
     private void Update()
     {
         float dt = Time.deltaTime;
@@ -309,31 +415,11 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         }
 
         bool isGrounded = _controller.isGrounded;
+        bool wasGroundedBeforeMove = isGrounded || _wasGrounded;
         IsGrounded = isGrounded;
 
-        // Landing detection
-        if (!_wasGrounded && isGrounded)
-        {
-            float impactSpeed = Mathf.Abs(_verticalVelocity);
-            // Landing squash: Y=0.8, XZ=1.15
-            if (impactSpeed > 6f)
-            {
-                ApplyVisualScale(1.15f, 0.8f, 1.15f);
-            }
-
-            OnPlayerLanded?.Invoke(impactSpeed);
-
-            // Reset bounce state if we landed on regular ground (not immediately re-bouncing)
-            if (Time.time - _lastBounceTime > 0.2f)
-            {
-                _isBouncing = false;
-                _bounceCombo = 0;
-            }
-        }
-        _wasGrounded = isGrounded;
-
-        if (isGrounded && _verticalVelocity < 0f)
-            _verticalVelocity = -2f;
+        if (isGrounded && _verticalVelocity < 0f && !_isBouncing)
+            _verticalVelocity = -Mathf.Abs(groundStickVelocity);
 
         if (InputBlocked)
         {
@@ -341,8 +427,10 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             _jumpRequested = false;
         }
 
+        // Allow jump while grounded OR within short coyote grace on hills
+        bool canJumpNow = isGrounded || (!_explicitJumpActive && _ungroundedTimer < airborneCoyoteTime * 0.75f);
         bool jumpedThisFrame = false;
-        if (enableJump && isGrounded && _jumpRequested)
+        if (enableJump && canJumpNow && _jumpRequested)
         {
             _verticalVelocity = Mathf.Sqrt(2f * jumpHeight * Mathf.Abs(Physics.gravity.y) * gravityMultiplier);
             _jumpRequested = false;
@@ -351,8 +439,19 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             jumpedThisFrame = true;
             isGrounded = false;
             IsGrounded = false;
+
+            _explicitJumpActive = true;
+            _jumpGraceTimer = 0.10f;
+            _animGrounded = false;
+            _ungroundedTimer = 0f;
+            _pendingJumpTrigger = true;
+
             ApplyVisualScale(0.92f, 1.14f, 0.92f);
             OnPlayerJumped?.Invoke();
+        }
+        else if (_jumpRequested && Time.time - _lastJumpPressTime > 0.15f)
+        {
+            _jumpRequested = false;
         }
 
         _moveInput = useMouseInput ? GetMouseInputVector() : _moveInput;
@@ -374,7 +473,6 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         Vector3 camRight;
         if (_cameraController != null)
         {
-            // Decouple movement basis from lagging camera LookAt swing so joystick turns never orbit a camera pivot
             Quaternion yawBasis = Quaternion.Euler(0f, _cameraController.ReferenceYaw, 0f);
             camForward = yawBasis * Vector3.forward;
             camRight = yawBasis * Vector3.right;
@@ -419,6 +517,74 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         motion.y = _verticalVelocity * dt;
         _controller.Move(motion);
 
+        // Post-move ground check + downhill step-down snap so slopes never cause mini-hops
+        bool postMoveGrounded = _controller.isGrounded;
+        if (!postMoveGrounded && wasGroundedBeforeMove && !jumpedThisFrame && !_explicitJumpActive && !_isBouncing && _verticalVelocity <= 0f)
+        {
+            float snapDist = ProbeDistanceToGround(stepDownDistance + 0.1f);
+            if (snapDist > 0.001f && snapDist <= stepDownDistance)
+            {
+                _controller.Move(Vector3.down * (snapDist + 0.04f));
+                postMoveGrounded = _controller.isGrounded;
+            }
+        }
+
+        _distToGround = postMoveGrounded ? 0f : ProbeDistanceToGround(15f);
+        IsGrounded = postMoveGrounded;
+
+        if (_jumpGraceTimer > 0f)
+            _jumpGraceTimer -= dt;
+
+        // Update animation grounded state (strictly decoupled from single-frame slope bumps)
+        if (postMoveGrounded && _jumpGraceTimer <= 0f)
+        {
+            _explicitJumpActive = false;
+            _ungroundedTimer = 0f;
+            _animGrounded = true;
+        }
+        else if (_explicitJumpActive || _isBouncing)
+        {
+            _animGrounded = false;
+        }
+        else
+        {
+            _ungroundedTimer += dt;
+            if (_ungroundedTimer >= airborneCoyoteTime && _distToGround > fallAnimMinHeight)
+            {
+                _animGrounded = false;
+            }
+            else
+            {
+                _animGrounded = true;
+            }
+        }
+
+        // Landing detection (only after genuine airborne state, never on hill bumps)
+        if (!_wasAnimGrounded && _animGrounded)
+        {
+            float impactSpeed = Mathf.Abs(_verticalVelocity);
+            if (impactSpeed > 6f)
+            {
+                ApplyVisualScale(1.15f, 0.8f, 1.15f);
+            }
+
+            OnPlayerLanded?.Invoke(impactSpeed);
+
+            if (Time.time - _lastBounceTime > 0.2f)
+            {
+                _isBouncing = false;
+                _bounceCombo = 0;
+            }
+        }
+        else if (!_wasGrounded && postMoveGrounded && Time.time - _lastBounceTime > 0.2f)
+        {
+            _isBouncing = false;
+            _bounceCombo = 0;
+        }
+
+        _wasGrounded = postMoveGrounded;
+        _wasAnimGrounded = _animGrounded;
+
         float targetLeanDeg = 0f;
         if (_moveDirection.sqrMagnitude > 0.0001f)
         {
@@ -432,7 +598,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             float effectiveTurnSpeed = Mathf.Lerp(turnSpeedDegPerSec * 1.25f, turnSpeedDegPerSec, speedT);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRot, effectiveTurnSpeed * dt);
 
-            if (isGrounded && _currentSpeed > 0.5f)
+            if (_animGrounded && _currentSpeed > 0.5f)
             {
                 float leanFrac = Mathf.Clamp(deltaYaw / 60f, -1f, 1f);
                 targetLeanDeg = -leanFrac * maxTurnLeanDeg * Mathf.Clamp01(_currentSpeed / Mathf.Max(0.1f, walkSpeed));
@@ -445,7 +611,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             _visualRoot.localRotation = _baseVisualLocalRot * Quaternion.Euler(0f, 0f, _currentLeanDeg);
         }
 
-        if (!isGrounded)
+        if (!_animGrounded)
             _currentMovementState = _verticalVelocity > 0f ? MovementState.Jumping : MovementState.Falling;
         else if (inputMagnitude < 0.001f)
             _currentMovementState = MovementState.Idle;
@@ -456,16 +622,54 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         else
             _currentMovementState = MovementState.Walking;
 
-        UpdateAnimator(isGrounded && !jumpedThisFrame && !_isBouncing);
+        bool nearGround = _animGrounded;
+        if (!_animGrounded && _verticalVelocity < -0.5f)
+        {
+            float predictedTime = _distToGround / Mathf.Max(1f, -_verticalVelocity);
+            nearGround = _distToGround <= landAnticipateDistance || predictedTime <= landAnticipateTime;
+        }
+
+        UpdateAnimator(_animGrounded, nearGround);
+
+        if (_trackTelemetry)
+        {
+            _telemetryTimer += dt;
+            if (_telemetryTimer >= 0.25f)
+            {
+                _telemetryTimer = 0f;
+                string animState = GetCurrentAnimStateName();
+                float camYaw = _cameraController != null ? _cameraController.ReferenceYaw : 0f;
+                Vector3 p = transform.position;
+                Debug.Log(
+                    $"[UMD_TRACK] t={Time.time:F2} pos=({p.x:F2},{p.y:F2},{p.z:F2}) playerYaw={transform.eulerAngles.y:F1} camYaw={camYaw:F1} ccGnd={postMoveGrounded} animGnd={_animGrounded} dist={_distToGround:F2} vy={_verticalVelocity:F1} near={nearGround} state={animState}"
+                );
+            }
+        }
     }
 
-    private void UpdateAnimator(bool isGrounded)
+    private string GetCurrentAnimStateName()
+    {
+        if (animator == null || !animator.enabled) return "None";
+        AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+        if (info.IsName("Idle")) return "Idle";
+        if (info.IsName("Walking")) return "Walking";
+        if (info.IsName("Sprinting")) return "Sprinting";
+        if (info.IsName("JumpStart")) return "JumpStart";
+        if (info.IsName("JumpAir")) return "JumpAir";
+        if (info.IsName("JumpLand")) return "JumpLand";
+        if (info.IsName("Jump")) return "Jump";
+        return "Hash:" + info.shortNameHash;
+    }
+
+    private void UpdateAnimator(bool animGrounded, bool nearGround)
     {
         if (animator == null)
         {
             animator = GetComponent<Animator>();
             if (animator == null)
                 animator = GetComponentInChildren<Animator>();
+            if (animator != null)
+                CacheOptionalAnimatorParams();
         }
 
         if (animator == null || !animator.enabled) return;
@@ -474,10 +678,21 @@ public class PLAYER_CONTROLLER : MonoBehaviour
         Vector2 moveForBlend = _moveInput.sqrMagnitude > 1f ? _moveInput.normalized : _moveInput;
 
         animator.SetFloat(SpeedHash, normalizedSpeed);
-        animator.SetBool(IsGroundedHash, isGrounded);
+        animator.SetBool(IsGroundedHash, animGrounded);
         animator.SetInteger(MovementStateHash, (int)_currentMovementState);
         animator.SetFloat(MovementXHash, moveForBlend.x);
         animator.SetFloat(MovementZHash, moveForBlend.y);
+
+        if (_hasNearGroundParam)
+            animator.SetBool(NearGroundHash, nearGround);
+        if (_hasVerticalVelocityParam)
+            animator.SetFloat(VerticalVelocityHash, _verticalVelocity);
+        if (_pendingJumpTrigger)
+        {
+            _pendingJumpTrigger = false;
+            if (_hasJumpStartParam)
+                animator.SetTrigger(JumpStartHash);
+        }
 
         if (debugAnimator)
         {
@@ -485,7 +700,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             if (_debugLogTimer >= 0.5f)
             {
                 _debugLogTimer = 0f;
-                Debug.Log("[PLAYER_CONTROLLER] Speed=" + normalizedSpeed.ToString("F2") + ", State=" + _currentMovementState + ", Grounded=" + isGrounded);
+                Debug.Log("[PLAYER_CONTROLLER] Speed=" + normalizedSpeed.ToString("F2") + ", State=" + _currentMovementState + ", AnimGrounded=" + animGrounded + ", Dist=" + _distToGround.ToString("F2"));
             }
         }
     }
