@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>{{{ PRODUCT_NAME }}}</title>
-  <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <title>Un Mundo Distinto</title>
+  <link rel="icon" href="favicon.ico?v=10" sizes="any">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=10">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=10">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=10">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div id="unity-container">
@@ -18,11 +18,11 @@
   </div>
   <div id="loading-overlay" role="dialog" aria-label="Un Mundo Distinto">
     <div id="cover-stills" aria-hidden="true">
-      <div class="cover-slide active" style="background-image:url('cover-1.jpg')"></div>
-      <div class="cover-slide" style="background-image:url('cover-2.jpg')"></div>
-      <div class="cover-slide" style="background-image:url('cover-3.jpg')"></div>
-      <div class="cover-slide" style="background-image:url('cover-4.jpg')"></div>
-      <div class="cover-slide" style="background-image:url('cover-5.jpg')"></div>
+      <div class="cover-slide active" style="background-image:url('cover-1.jpg?v=10')"></div>
+      <div class="cover-slide" style="background-image:url('cover-2.jpg?v=10')"></div>
+      <div class="cover-slide" style="background-image:url('cover-3.jpg?v=10')"></div>
+      <div class="cover-slide" style="background-image:url('cover-4.jpg?v=10')"></div>
+      <div class="cover-slide" style="background-image:url('cover-5.jpg?v=10')"></div>
     </div>
     <div class="cover-scrim" aria-hidden="true"></div>
     <div class="brand-card">
@@ -48,6 +48,10 @@
       var playButton = document.getElementById("play-button");
       var errorBanner = document.getElementById("error-banner");
 
+      var playRequested = false;
+      var unityReady = false;
+      var retriesScheduled = false;
+
       // Ken Burns slideshow while WebGL downloads
       var slideIndex = 0;
       var slideTimer = null;
@@ -66,8 +70,101 @@
         progressLabel.textContent = "No se pudo cargar";
       }
 
+      function unlockAudio() {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC && window._umdAudioCtx && window._umdAudioCtx.state === "suspended") {
+            window._umdAudioCtx.resume();
+          }
+        } catch (_) {}
+      }
+
+      function sendAttractMessage(methodName) {
+        if (!window._umdUnityInstance) return false;
+        try {
+          window._umdUnityInstance.SendMessage("CinematicAttractManager", methodName);
+          return true;
+        } catch (e) {
+          console.warn("[UnMundoDistinto] " + methodName + " deferred:", e);
+          return false;
+        }
+      }
+
+      function scheduleStartRetries() {
+        if (retriesScheduled || !window._umdUnityInstance) return;
+        retriesScheduled = true;
+        console.log("[Attract] StartGame");
+        sendAttractMessage("StartGame");
+        // Idempotent retries cover the Unity splash window before TEST_JUAN Start() runs
+        [250, 800, 1600, 2600].forEach(function (ms) {
+          setTimeout(function () { sendAttractMessage("StartGame"); }, ms);
+        });
+        // 3s fail-safe: force gameplay if attract/blend is somehow still active
+        setTimeout(function () { sendAttractMessage("ForcePlay"); }, 3200);
+      }
+
+      function hideOverlay() {
+        if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
+        overlay.classList.add("hidden");
+        setTimeout(function () {
+          if (playRequested) overlay.style.display = "none";
+        }, 480);
+      }
+
+      function requestPlay(source) {
+        unlockAudio();
+        if (playRequested) {
+          if (unityReady) sendAttractMessage("StartGame");
+          return;
+        }
+        playRequested = true;
+        console.log("[Attract] Play requested via " + (source || "unknown"));
+        hideOverlay();
+        if (unityReady) {
+          scheduleStartRetries();
+        }
+        canvas.focus();
+      }
+
       canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       window.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+
+      // Primary Play button (click + touchend so mobile taps never get dropped)
+      playButton.addEventListener("click", function (e) {
+        e.stopPropagation();
+        requestPlay("button-click");
+      });
+      playButton.addEventListener("touchend", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        requestPlay("button-touch");
+      }, { passive: false });
+
+      // Fail-safe: tapping/clicking anywhere on the live attract overlay or canvas starts the game
+      overlay.addEventListener("click", function () {
+        if (unityReady && overlay.classList.contains("live-attract")) {
+          requestPlay("overlay-click");
+        }
+      });
+      canvas.addEventListener("pointerdown", function () {
+        if (unityReady && !playRequested) {
+          requestPlay("canvas-pointer");
+        }
+      });
+
+      // Desktop keyboard fail-safe: Enter, Space, or movement keys start gameplay
+      window.addEventListener("keydown", function (e) {
+        if (!unityReady || playRequested) return;
+        var k = e.code || e.key;
+        if (
+          k === "Enter" || k === "Space" || k === " " ||
+          k === "KeyW" || k === "KeyA" || k === "KeyS" || k === "KeyD" ||
+          k === "ArrowUp" || k === "ArrowDown" || k === "ArrowLeft" || k === "ArrowRight"
+        ) {
+          e.preventDefault();
+          requestPlay("keydown:" + k);
+        }
+      });
 
       var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
       var dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
@@ -99,23 +196,6 @@
         }
       };
 
-      playButton.addEventListener("click", function () {
-        try {
-          var AC = window.AudioContext || window.webkitAudioContext;
-          if (AC && window._umdAudioCtx && window._umdAudioCtx.state === "suspended") window._umdAudioCtx.resume();
-        } catch (_) {}
-        if (window._umdUnityInstance) {
-          try {
-            window._umdUnityInstance.SendMessage("CinematicAttractManager", "StartGame");
-          } catch (e) {
-            console.warn("[UnMundoDistinto] StartGame message skipped:", e);
-          }
-        }
-        overlay.classList.add("hidden");
-        setTimeout(function () { overlay.style.display = "none"; }, 480);
-        canvas.focus();
-      });
-
       var script = document.createElement("script");
       script.src = loaderUrl;
       script.onload = function () {
@@ -126,17 +206,28 @@
           progressLabel.textContent = pct >= 90 ? "Preparando escena… " + pct + "%" : "Cargando… " + pct + "%";
         }).then(function (unityInstance) {
           window._umdUnityInstance = unityInstance;
+          unityReady = true;
           progressFill.style.width = "100%";
           progressWrap.style.display = "none";
+
+          if (location.search.indexOf("captureAttract=1") !== -1) {
+            overlay.style.display = "none";
+            return;
+          }
+
+          if (playRequested) {
+            hideOverlay();
+            scheduleStartRetries();
+            return;
+          }
+
           playButton.classList.add("ready");
           // Wait for Unity splash screen to finish before fading out Ken Burns stills into live 3D attract
           setTimeout(function () {
+            if (playRequested) return;
             if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
             overlay.classList.add("live-attract");
           }, 2600);
-          if (location.search.indexOf("captureAttract=1") !== -1) {
-            overlay.style.display = "none";
-          }
         }).catch(function (err) {
           showError(err && err.message ? err.message : String(err));
         });

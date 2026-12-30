@@ -9,6 +9,8 @@ using UnityEngine.UI;
 /// - Crossfades gently between shots using a lightweight full-screen CanvasGroup curtain.
 /// - When JS calls SendMessage("CinematicAttractManager", "StartGame"), reveals the player and smoothly
 ///   blends the camera over ~1.0s into PLAYER_CAMERA_CONTROLLER's exact follow pose before handing off control.
+/// - Order-independent & idempotent: if StartGame is called before Start() (e.g. during Unity splash),
+///   Start() skips attract mode and enters gameplay immediately. Includes a ForcePlay fail-safe.
 /// - Supports URL flags: ?skipAttract=1 (bypass directly to gameplay) and ?captureAttract=1 (zero fade for stills).
 /// </summary>
 public class CinematicAttractCamera : MonoBehaviour
@@ -104,6 +106,8 @@ public class CinematicAttractCamera : MonoBehaviour
     private Quaternion _blendStartRot;
     private float _blendStartFov;
 
+    private bool _initialized;
+    private bool _startGameRequested;
     private bool _captureMode;
     private bool _debugTrack;
     private float _logTimer;
@@ -123,6 +127,8 @@ public class CinematicAttractCamera : MonoBehaviour
 
     private void Start()
     {
+        _initialized = true;
+
         string url = Application.absoluteURL ?? "";
         bool skipAttract = url.IndexOf("skipAttract=1", StringComparison.OrdinalIgnoreCase) >= 0;
         _captureMode = url.IndexOf("captureAttract=1", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -130,9 +136,10 @@ public class CinematicAttractCamera : MonoBehaviour
 
         ResolveReferences();
 
-        if (skipAttract || _cam == null || shots == null || shots.Length == 0)
+        if (skipAttract || _startGameRequested || _cam == null || shots == null || shots.Length == 0)
         {
-            _mode = Mode.Playing;
+            Debug.Log("[Attract] StartGame — skipping attract mode (early request or skipAttract).");
+            FinishTransitionToPlay();
             return;
         }
 
@@ -203,8 +210,7 @@ public class CinematicAttractCamera : MonoBehaviour
         if (_followCam != null)
             _followCam.enabled = false;
 
-        if (_player != null)
-            PLAYER_CONTROLLER.InputBlocked = true;
+        PLAYER_CONTROLLER.InputBlocked = true;
 
         SetPlayerVisible(false);
         SetHudVisible(false);
@@ -236,13 +242,23 @@ public class CinematicAttractCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// Called from index.html when the user clicks the Play button.
-    /// Smoothly blends from the current attract camera pose into gameplay follow camera.
+    /// Called from index.html when the user clicks Play, taps the attract screen, or presses Enter/Space.
+    /// Idempotent and safe even if invoked before Start() finishes.
     /// </summary>
     public void StartGame()
     {
+        _startGameRequested = true;
+
+        if (!_initialized)
+        {
+            Debug.Log("[Attract] StartGame queued before Start().");
+            return;
+        }
+
         if (_mode != Mode.Attract)
             return;
+
+        Debug.Log("[Attract] StartGame");
 
         if (_cam == null)
         {
@@ -260,6 +276,19 @@ public class CinematicAttractCamera : MonoBehaviour
         _blendTime = 0f;
         _mode = Mode.BlendingToPlay;
         Debug.Log("[UMD_ATTRACT] StartGame triggered — blending to player follow camera.");
+    }
+
+    /// <summary>
+    /// Fail-safe invoked from JS if attract or blend is still active 3s after Play was requested.
+    /// No-op if already in gameplay.
+    /// </summary>
+    public void ForcePlay()
+    {
+        _startGameRequested = true;
+        if (!_initialized || _mode == Mode.Playing)
+            return;
+        Debug.Log("[Attract] ForcePlay fail-safe — snapping directly to gameplay.");
+        FinishTransitionToPlay();
     }
 
     /// <summary>
@@ -282,8 +311,21 @@ public class CinematicAttractCamera : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (_mode == Mode.Playing || _cam == null)
+        if (_mode == Mode.Playing)
             return;
+
+        if (_startGameRequested && _mode == Mode.Attract)
+        {
+            StartGame();
+            return;
+        }
+
+        if (_cam == null)
+        {
+            if (_startGameRequested)
+                FinishTransitionToPlay();
+            return;
+        }
 
         float dt = Time.deltaTime;
 
@@ -335,7 +377,8 @@ public class CinematicAttractCamera : MonoBehaviour
         else if (_mode == Mode.BlendingToPlay)
         {
             _blendTime += dt;
-            float u = Mathf.Clamp01(_blendTime / Mathf.Max(0.15f, transitionToPlaySeconds));
+            float blendDur = Mathf.Max(0.15f, transitionToPlaySeconds);
+            float u = Mathf.Clamp01(_blendTime / blendDur);
             float eased = u * u * (3f - 2f * u);
 
             Vector3 targetPos = _blendStartPos;
@@ -349,7 +392,7 @@ public class CinematicAttractCamera : MonoBehaviour
             _cam.transform.rotation = Quaternion.Slerp(_blendStartRot, targetRot, eased);
             _cam.fieldOfView = Mathf.Lerp(_blendStartFov, targetFov, eased);
 
-            if (u >= 1f)
+            if (u >= 1f || _blendTime >= 3.0f)
             {
                 FinishTransitionToPlay();
             }
@@ -381,8 +424,7 @@ public class CinematicAttractCamera : MonoBehaviour
             _followCam.enabled = true;
         }
 
-        if (_player != null)
-            PLAYER_CONTROLLER.InputBlocked = false;
+        PLAYER_CONTROLLER.InputBlocked = false;
 
         if (_fadeGroup != null)
             _fadeGroup.gameObject.SetActive(false);
