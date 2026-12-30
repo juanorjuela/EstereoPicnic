@@ -338,3 +338,11 @@ public class FriendHerdManager : MonoBehaviour
         var follower = npc.gameObject.AddComponent<FriendHerdFollower>();
         follower.Initialize(this, slotIndex, followerLocomotionController, speedRatio, color, groundMask, personalDelay, jumpHeightMul);
         _followers.Add(follower);
+
+        FloatingPlusOneUI.GetOrCreate().SpawnAtWorldPosition(npc.transform.position, "+1");
+        if (FlowerBloomManager.Instance != null)
+        {
+            FlowerBloomManager.Instance.BloomFriendCelebration(npc.transform.position);
+        }
+    }
+}
