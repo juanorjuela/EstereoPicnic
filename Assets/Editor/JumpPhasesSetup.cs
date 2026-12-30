@@ -206,6 +206,15 @@ public static class JumpPhasesSetup
         jumpLand.motion = land;
         jumpLand.speed = 2.10f; // 0.50s / 2.10 = 0.24s crisp landing absorb
 
+        // Allow Any State -> JumpStart to interrupt active locomotion blends immediately (zero delay)
+        foreach (var loco in new[] { idleState, walkState, sprintState })
+        {
+            foreach (var tr in loco.transitions)
+            {
+                tr.interruptionSource = TransitionInterruptionSource.Source;
+            }
+        }
+
         // 1) Any State -> JumpStart on explicit JumpStart trigger (never retriggers itself)
         AnimatorStateTransition anyToJump = sm.AddAnyStateTransition(jumpStart);
         anyToJump.canTransitionToSelf = false;
@@ -286,6 +295,7 @@ public static class JumpPhasesSetup
         toSprint.hasExitTime = hasExitTime;
         toSprint.exitTime = sprintExitTime;
         toSprint.hasFixedDuration = true;
+        toSprint.interruptionSource = TransitionInterruptionSource.Source;
         toSprint.duration = duration;
         toSprint.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
         toSprint.AddCondition(AnimatorConditionMode.Greater, 0.78f, "Speed");
@@ -294,6 +304,7 @@ public static class JumpPhasesSetup
         toWalk.hasExitTime = hasExitTime;
         toWalk.exitTime = walkExitTime;
         toWalk.hasFixedDuration = true;
+        toWalk.interruptionSource = TransitionInterruptionSource.Source;
         toWalk.duration = duration;
         toWalk.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
         toWalk.AddCondition(AnimatorConditionMode.Greater, 0.08f, "Speed");
@@ -303,6 +314,7 @@ public static class JumpPhasesSetup
         toIdle.hasExitTime = hasExitTime;
         toIdle.exitTime = idleExitTime;
         toIdle.hasFixedDuration = true;
+        toIdle.interruptionSource = TransitionInterruptionSource.Source;
         toIdle.duration = duration + 0.02f;
         toIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
         toIdle.AddCondition(AnimatorConditionMode.Less, 0.09f, "Speed");
