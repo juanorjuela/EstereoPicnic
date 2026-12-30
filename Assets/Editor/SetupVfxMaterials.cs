@@ -22,10 +22,6 @@ public static class SetupVfxMaterials
             m.SetFloat("_SoftInner", 0.15f);
         });
 
-        EnsureMaterial("Assets/Resources/VFX/FlowerConfettiMat.mat", "Custom/FlowerConfettiParticle", (m) =>
-        {
-            m.SetColor("_Color", Color.white);
-        });
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
