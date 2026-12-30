@@ -3,37 +3,39 @@ Shader "Custom/StylizedWater"
     Properties
     {
         [Header(Colors and Transparency)]
-        _ShallowColor ("Shallow Color", Color) = (0.36, 0.86, 0.84, 0.46)
-        _DeepColor ("Deep Color", Color) = (0.14, 0.64, 0.78, 0.62)
-        _WaveHighlightColor ("Soft Wave Shimmer Color", Color) = (0.86, 0.98, 0.99, 1.0)
-        _FoamColor ("Shore & Ripple Soft Mist Color", Color) = (0.98, 0.99, 0.99, 1.0)
-        _SkyTintColor ("Sunset Sky Reflection Tint", Color) = (1.0, 0.78, 0.66, 1.0)
+        _ShallowColor ("Shallow Color", Color) = (0.24, 0.93, 0.85, 0.62)
+        _DeepColor ("Deep Color", Color) = (0.06, 0.60, 0.88, 0.78)
+        _ShoreMintColor ("Shore Mint Accent", Color) = (0.48, 0.98, 0.87, 1.0)
+        _WaveHighlightColor ("Soft Wave Shimmer Color", Color) = (0.90, 1.00, 0.99, 1.0)
+        _FoamColor ("Shore & Ripple Soft Mist Color", Color) = (0.98, 0.99, 1.00, 1.0)
+        _SkyTintColor ("Sunset Sky Reflection Tint", Color) = (1.00, 0.80, 0.64, 1.0)
 
         [Header(Depth and Soft Shoreline)]
-        _MaxDepth ("Color Transition Depth (m)", Range(0.05, 2.0)) = 0.42
-        _FoamDepth ("Shore Fade Width (m)", Range(0.02, 0.45)) = 0.11
-        _FoamStrength ("Shore Mist Opacity", Range(0.0, 1.0)) = 0.34
-        _FoamNoiseScale ("Shore Soft Undulation Scale", Float) = 0.32
-        _FoamNoiseAmp ("Shore Undulation Amplitude (m)", Range(0.0, 0.12)) = 0.025
+        _MaxDepth ("Color Transition Depth (m)", Range(0.05, 2.0)) = 0.46
+        _FoamDepth ("Shore Fade Width (m)", Range(0.02, 0.45)) = 0.15
+        _FoamStrength ("Shore Mist Opacity", Range(0.0, 1.0)) = 0.46
+        _FoamNoiseScale ("Shore Soft Undulation Scale", Float) = 0.36
+        _FoamNoiseAmp ("Shore Undulation Amplitude (m)", Range(0.0, 0.12)) = 0.032
 
-        [Header(Blurred Wave Undulations)]
-        _WaveBlendScale ("Blurred Wave Scale", Float) = 0.14
-        _WaveBlendSpeed ("Blurred Wave Speed", Float) = 0.22
-        _WaveColorContrast ("Color Blend Contrast", Range(0.0, 0.5)) = 0.14
-        _WaveHighlightStrength ("Soft Shimmer Intensity", Range(0.0, 0.4)) = 0.12
+        [Header(Lively Soft Waves and Procedural Noise)]
+        _WaveBlendScale ("Procedural Wave Scale", Float) = 0.19
+        _WaveBlendSpeed ("Procedural Wave Speed", Float) = 0.42
+        _NoiseWarpStrength ("Domain Warp Strength", Range(0.0, 1.5)) = 0.58
+        _WaveColorContrast ("Color Blend Contrast", Range(0.0, 0.6)) = 0.30
+        _WaveHighlightStrength ("Soft Shimmer & Flecks Intensity", Range(0.0, 0.5)) = 0.24
 
         [Header(Vertex Motion and Fresnel)]
-        _WaveAmp ("Vertex Wave Amplitude (m)", Range(0.0, 0.08)) = 0.018
-        _WaveFreq ("Vertex Wave Frequency", Float) = 0.34
-        _WaveSpeed ("Vertex Wave Speed", Float) = 1.05
-        _FresnelPower ("Sky Fresnel Power", Range(1.0, 8.0)) = 4.5
-        _SkyTintStrength ("Sky Reflection Strength", Range(0.0, 0.5)) = 0.12
+        _WaveAmp ("Vertex Wave Amplitude (m)", Range(0.0, 0.08)) = 0.028
+        _WaveFreq ("Vertex Wave Frequency", Float) = 0.38
+        _WaveSpeed ("Vertex Wave Speed", Float) = 1.45
+        _FresnelPower ("Sky Fresnel Power", Range(1.0, 8.0)) = 4.0
+        _SkyTintStrength ("Sky Reflection Strength", Range(0.0, 0.5)) = 0.18
 
         [Header(Interactive Gaussian Ripples)]
-        _RippleSpeed ("Ripple Expansion Speed (m/s)", Float) = 2.5
-        _RippleLifetime ("Ripple Lifetime (s)", Float) = 1.9
-        _RippleRingWidth ("Ripple Soft Width (m)", Float) = 0.18
-        _RippleIntensity ("Ripple Soft Opacity", Range(0.0, 1.0)) = 0.42
+        _RippleSpeed ("Ripple Expansion Speed (m/s)", Float) = 2.65
+        _RippleLifetime ("Ripple Lifetime (s)", Float) = 1.95
+        _RippleRingWidth ("Ripple Soft Width (m)", Float) = 0.16
+        _RippleIntensity ("Ripple Soft Opacity", Range(0.0, 1.0)) = 0.56
     }
 
     SubShader
@@ -68,6 +70,7 @@ Shader "Custom/StylizedWater"
             CBUFFER_START(UnityPerMaterial)
                 half4 _ShallowColor;
                 half4 _DeepColor;
+                half4 _ShoreMintColor;
                 half4 _WaveHighlightColor;
                 half4 _FoamColor;
                 half4 _SkyTintColor;
@@ -80,6 +83,7 @@ Shader "Custom/StylizedWater"
 
                 float _WaveBlendScale;
                 float _WaveBlendSpeed;
+                float _NoiseWarpStrength;
                 float _WaveColorContrast;
                 float _WaveHighlightStrength;
 
@@ -118,7 +122,7 @@ Shader "Custom/StylizedWater"
                 return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
             }
 
-            // Ultra-smooth quintic value noise (no sharp edges or geometric artifacts)
+            // Smooth quintic value noise (organic, soft, zero geometric cells)
             float SmoothNoise(float2 p)
             {
                 float2 i = floor(p);
@@ -133,11 +137,20 @@ Shader "Custom/StylizedWater"
                 return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
             }
 
+            // 2-octave soft FBM for gentle organic surface texture
+            float SoftFBM(float2 p)
+            {
+                float n1 = SmoothNoise(p);
+                float n2 = SmoothNoise(p * 2.07 + float2(13.4, 7.1));
+                return n1 * 0.66 + n2 * 0.34;
+            }
+
             float EvalWaveHeight(float2 xz, float t)
             {
                 float w1 = sin(xz.x * _WaveFreq + t * _WaveSpeed) * cos(xz.y * (_WaveFreq * 0.85) - t * (_WaveSpeed * 0.78));
-                float w2 = sin((xz.x * 0.72 - xz.y * 0.69) * (_WaveFreq * 1.3) + t * (_WaveSpeed * 1.15));
-                return (w1 * 0.65 + w2 * 0.35) * _WaveAmp;
+                float w2 = sin((xz.x * 0.72 - xz.y * 0.69) * (_WaveFreq * 1.35) + t * (_WaveSpeed * 1.18));
+                float w3 = cos((xz.x * 0.41 + xz.y * 0.91) * (_WaveFreq * 0.95) - t * (_WaveSpeed * 0.92));
+                return (w1 * 0.50 + w2 * 0.30 + w3 * 0.20) * _WaveAmp;
             }
 
             Varyings vert(Attributes input)
@@ -176,41 +189,53 @@ Shader "Custom/StylizedWater"
                     waterDepth = max(0.0, input.positionWS.y - scenePosWS.y);
                 }
 
-                // 2) Broad, heavily blurred wave undulations (sum of gentle sines + low-freq smooth noise)
-                float2 uvA = xz * _WaveBlendScale + float2(t * _WaveBlendSpeed, -t * _WaveBlendSpeed * 0.72);
-                float2 uvB = xz * (_WaveBlendScale * 0.62) + float2(-t * _WaveBlendSpeed * 0.65, t * _WaveBlendSpeed * 0.85);
-                float nA = SmoothNoise(uvA);
-                float nB = SmoothNoise(uvB);
+                // 2) Domain-warped soft procedural noise + 3 drifting wave bands (lively but soft, zero hard cells)
+                float2 warpUV = xz * (_WaveBlendScale * 0.58) + float2(t * _WaveBlendSpeed * 0.45, -t * _WaveBlendSpeed * 0.38);
+                float warpX = SmoothNoise(warpUV) - 0.5;
+                float warpY = SmoothNoise(warpUV + float2(29.3, 17.7)) - 0.5;
+                float2 warpedXZ = xz + float2(warpX, warpY) * (_NoiseWarpStrength * 4.0);
 
-                float s1 = sin(xz.x * 0.24 + xz.y * 0.17 + t * 0.55 + nA * 2.2) * 0.5 + 0.5;
-                float s2 = sin(xz.x * -0.15 + xz.y * 0.28 - t * 0.42 + nB * 2.0) * 0.5 + 0.5;
-                float softWave = (s1 * 0.42 + s2 * 0.33 + nA * 0.25);
+                float2 uvA = warpedXZ * _WaveBlendScale + float2(t * _WaveBlendSpeed, -t * _WaveBlendSpeed * 0.72);
+                float2 uvB = warpedXZ * (_WaveBlendScale * 1.45) + float2(-t * _WaveBlendSpeed * 0.78, t * _WaveBlendSpeed * 0.95);
+                float fbmA = SoftFBM(uvA);
+                float fbmB = SoftFBM(uvB);
 
-                // Smooth two-tone shallow-to-deep blend (zero toon banding, zero geometric lines)
+                // Three soft traveling wave layers at distinct angles & speeds
+                float s1 = sin(warpedXZ.x * 0.34 + warpedXZ.y * 0.22 + t * 1.15 + fbmA * 2.4) * 0.5 + 0.5;
+                float s2 = sin(warpedXZ.x * -0.21 + warpedXZ.y * 0.39 - t * 0.92 + fbmB * 2.2) * 0.5 + 0.5;
+                float s3 = sin((warpedXZ.x * 0.16 - warpedXZ.y * 0.29) + t * 0.68 + (fbmA + fbmB) * 1.3) * 0.5 + 0.5;
+                float waveField = s1 * 0.36 + s2 * 0.30 + s3 * 0.16 + fbmA * 0.18;
+
+                // Cheerful aqua-to-cerulean depth blend + soft mint glow near shallow island shores
                 float depthT = smoothstep(0.0, max(0.02, _MaxDepth), waterDepth);
-                float colorMix = saturate(depthT + (softWave - 0.5) * _WaveColorContrast);
+                float colorMix = saturate(depthT + (waveField - 0.5) * _WaveColorContrast);
                 half4 waterCol = lerp(_ShallowColor, _DeepColor, colorMix);
 
-                // Very subtle, soft blurred shimmer on broad wave crests
-                float shimmer = smoothstep(0.52, 0.96, softWave) * _WaveHighlightStrength;
+                float shoreMint = (1.0 - smoothstep(0.02, 0.22, waterDepth)) * 0.28;
+                waterCol.rgb = lerp(waterCol.rgb, _ShoreMintColor.rgb, shoreMint);
+
+                // Soft moving highlight streaks and sunlit flecks on wave crests
+                float crestBand = smoothstep(0.56, 0.92, waveField);
+                float fleckNoise = SmoothNoise(warpedXZ * (_WaveBlendScale * 2.6) + float2(t * _WaveBlendSpeed * 1.35, t * _WaveBlendSpeed * 0.9));
+                float softFlecks = smoothstep(0.58, 0.92, fleckNoise * 0.55 + crestBand * 0.65);
+                float shimmer = saturate(crestBand * 0.55 + softFlecks * 0.65) * _WaveHighlightStrength;
                 waterCol.rgb = lerp(waterCol.rgb, _WaveHighlightColor.rgb, shimmer);
 
-                // Gentle Fresnel sky reflection tint
+                // Warm sunset sky reflection tint at grazing Fresnel angles
                 float3 viewDirWS = normalize(_WorldSpaceCameraPos - input.positionWS);
                 float ndotv = saturate(viewDirWS.y);
                 float fresnel = pow(1.0 - ndotv, _FresnelPower);
                 waterCol.rgb = lerp(waterCol.rgb, _SkyTintColor.rgb, fresnel * _SkyTintStrength);
 
-                // 3) Soft feathered shoreline mist (no hard white contour line)
-                float shoreNoise = SmoothNoise(xz * _FoamNoiseScale + float2(t * 0.18, -t * 0.14));
+                // 3) Soft feathered shoreline foam with organic wave undulation
+                float shoreNoise = SoftFBM(xz * _FoamNoiseScale + float2(t * 0.28, -t * 0.22));
                 float adjDepth = max(0.0, waterDepth + (shoreNoise - 0.5) * _FoamNoiseAmp);
                 float shoreNorm = adjDepth / max(0.01, _FoamDepth);
-                float shoreMist = exp(-shoreNorm * shoreNorm * 1.9) * _FoamStrength;
-                // Fade out right at 0 depth so water melts smoothly into the island grass
-                float edgeFeather = smoothstep(0.0, 0.055, waterDepth);
-                shoreMist *= smoothstep(0.0, 0.02, waterDepth);
+                float shoreMist = exp(-shoreNorm * shoreNorm * 1.75) * _FoamStrength;
+                float edgeFeather = smoothstep(0.0, 0.045, waterDepth);
+                shoreMist *= smoothstep(0.0, 0.015, waterDepth);
 
-                // 4) Soft Gaussian interactive ripple rings (no hard step() donuts)
+                // 4) Soft Gaussian interactive ripple rings (livelier than v8, still smooth)
                 float nowT = (_WaterRippleTime > 0.001) ? _WaterRippleTime : t;
                 float rippleFoam = 0.0;
                 int count = min(_WaterRippleCount, MAX_RIPPLES);
@@ -225,23 +250,23 @@ Shader "Custom/StylizedWater"
                     if (age <= 0.0 || age >= _RippleLifetime) continue;
 
                     float lifeNorm = age / _RippleLifetime;
-                    float fadeIn = smoothstep(0.0, 0.08, lifeNorm);
+                    float fadeIn = smoothstep(0.0, 0.07, lifeNorm);
                     float fadeOut = 1.0 - lifeNorm;
                     fadeOut = fadeOut * fadeOut * fadeOut;
                     float fade = fadeIn * fadeOut * r.w;
 
                     float dist = length(xz - r.xy);
                     float radius1 = age * _RippleSpeed;
-                    float radius2 = max(0.0, radius1 - 0.58);
+                    float radius2 = max(0.0, radius1 - 0.56);
 
                     float d1 = (dist - radius1) * invWidth;
-                    float ring1 = exp(-d1 * d1 * 2.6);
+                    float ring1 = exp(-d1 * d1 * 2.5);
 
                     float ring2 = 0.0;
                     if (radius2 > 0.1)
                     {
                         float d2 = (dist - radius2) * (invWidth * 1.15);
-                        ring2 = exp(-d2 * d2 * 2.6) * 0.45;
+                        ring2 = exp(-d2 * d2 * 2.5) * 0.50;
                     }
 
                     rippleFoam = max(rippleFoam, max(ring1, ring2) * fade);
@@ -250,7 +275,7 @@ Shader "Custom/StylizedWater"
 
                 float totalMist = saturate(max(shoreMist, rippleFoam));
                 waterCol.rgb = lerp(waterCol.rgb, _FoamColor.rgb, totalMist);
-                waterCol.a = saturate(waterCol.a * edgeFeather + totalMist * 0.35);
+                waterCol.a = saturate(waterCol.a * edgeFeather + totalMist * 0.40);
 
                 waterCol.rgb = MixFog(waterCol.rgb, input.fogFactor);
                 return waterCol;
@@ -260,3 +285,4 @@ Shader "Custom/StylizedWater"
     }
     Fallback Off
 }
+

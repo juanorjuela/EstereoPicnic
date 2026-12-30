@@ -25,29 +25,31 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _FoamDepth: 0.11
-    - _FoamNoiseAmp: 0.025
-    - _FoamNoiseScale: 0.32
-    - _FoamStrength: 0.34
-    - _FresnelPower: 4.5
-    - _MaxDepth: 0.42
-    - _RippleIntensity: 0.42
-    - _RippleLifetime: 1.9
-    - _RippleRingWidth: 0.18
-    - _RippleSpeed: 2.5
-    - _SkyTintStrength: 0.12
-    - _WaveAmp: 0.018
-    - _WaveBlendScale: 0.14
-    - _WaveBlendSpeed: 0.22
-    - _WaveColorContrast: 0.14
-    - _WaveFreq: 0.34
-    - _WaveHighlightStrength: 0.12
-    - _WaveSpeed: 1.05
+    - _NoiseWarpStrength: 0.58
+    - _FoamDepth: 0.15
+    - _FoamNoiseAmp: 0.032
+    - _FoamNoiseScale: 0.36
+    - _FoamStrength: 0.46
+    - _FresnelPower: 4
+    - _MaxDepth: 0.46
+    - _RippleIntensity: 0.56
+    - _RippleLifetime: 1.95
+    - _RippleRingWidth: 0.16
+    - _RippleSpeed: 2.65
+    - _SkyTintStrength: 0.18
+    - _WaveAmp: 0.028
+    - _WaveBlendScale: 0.19
+    - _WaveBlendSpeed: 0.42
+    - _WaveColorContrast: 0.3
+    - _WaveFreq: 0.38
+    - _WaveHighlightStrength: 0.24
+    - _WaveSpeed: 1.45
     m_Colors:
-    - _DeepColor: {r: 0.14, g: 0.64, b: 0.78, a: 0.62}
-    - _FoamColor: {r: 0.98, g: 0.99, b: 0.99, a: 1}
-    - _ShallowColor: {r: 0.36, g: 0.86, b: 0.84, a: 0.46}
-    - _SkyTintColor: {r: 1, g: 0.78, b: 0.66, a: 1}
-    - _WaveHighlightColor: {r: 0.86, g: 0.98, b: 0.99, a: 1}
+    - _ShoreMintColor: {r: 0.48, g: 0.98, b: 0.87, a: 1}
+    - _DeepColor: {r: 0.06, g: 0.60, b: 0.88, a: 0.78}
+    - _FoamColor: {r: 0.98, g: 0.99, b: 1.00, a: 1}
+    - _ShallowColor: {r: 0.24, g: 0.93, b: 0.85, a: 0.62}
+    - _SkyTintColor: {r: 1.00, g: 0.80, b: 0.64, a: 1}
+    - _WaveHighlightColor: {r: 0.90, g: 1.00, b: 0.99, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
