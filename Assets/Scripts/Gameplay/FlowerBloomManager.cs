@@ -13,14 +13,14 @@ public class FlowerBloomManager : MonoBehaviour
 {
     public static FlowerBloomManager Instance { get; private set; }
 
-    private const int PendingRingCapacity = 48;
+    private const int PendingRingCapacity = 128;
 
     [Header("Flower Prefabs")]
     [SerializeField] private GameObject[] flowerPrefabs;
 
     [Header("Pool")]
-    [SerializeField] private int desktopPoolSize = 200;
-    [SerializeField] private int mobilePoolSize = 100;
+    [SerializeField] private int desktopPoolSize = 240;
+    [SerializeField] private int mobilePoolSize = 110;
     [SerializeField] private float flowerLifetimeMin = 20f;
     [SerializeField] private float flowerLifetimeMax = 30f;
 
@@ -40,6 +40,13 @@ public class FlowerBloomManager : MonoBehaviour
     [SerializeField] private float landingRingMinRadius = 1.5f;
     [SerializeField] private float landingRingMaxRadius = 2.5f;
     [SerializeField] private float landingStaggerSeconds = 0.025f;
+
+    [Header("Friend Celebration Bloom (50m)")]
+    [SerializeField] private int celebrationCountDesktop = 75;
+    [SerializeField] private int celebrationCountMobile = 38;
+    [SerializeField] private float celebrationMinRadius = 2.0f;
+    [SerializeField] private float celebrationMaxRadius = 50.0f;
+    [SerializeField] private float celebrationStaggerDuration = 1.05f;
 
     [Header("Ground Raycast")]
     [SerializeField] private LayerMask groundMask = ~((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5));
@@ -226,6 +233,24 @@ public class FlowerBloomManager : MonoBehaviour
         }
     }
 
+    public void BloomFriendCelebration(Vector3 centerPos)
+    {
+        if (_pool == null)
+            return;
+
+        int count = Application.isMobilePlatform ? celebrationCountMobile : celebrationCountDesktop;
+        for (int i = 0; i < count; i++)
+        {
+            // Slightly denser near/mid-ground while still reaching the full 50m radius
+            float u = Random.value;
+            float r = Mathf.Lerp(celebrationMinRadius, celebrationMaxRadius, Mathf.Pow(u, 0.78f));
+            float angle = Random.Range(0f, Mathf.PI * 2f);
+            Vector3 pos = centerPos + new Vector3(Mathf.Cos(angle) * r, 0f, Mathf.Sin(angle) * r);
+            float delay = (r / Mathf.Max(1f, celebrationMaxRadius)) * celebrationStaggerDuration * 0.75f + Random.Range(0f, 0.25f);
+            EnqueuePendingRingSpawn(pos, delay);
+        }
+    }
+
     public void TrySpawnFriendFlower(Vector3 worldPos, Color friendTint)
     {
         if (_pool == null)
@@ -310,16 +335,16 @@ public class FlowerBloomManager : MonoBehaviour
 
     private void SpawnFlowerAt(Vector3 basePos, bool useTint, Color tint)
     {
-        if (WaterRippleManager.Instance != null && WaterRippleManager.Instance.IsFeetAtWaterHeight(basePos))
-            return;
-
         Vector3 jittered = new Vector3(
             basePos.x + Random.Range(-positionJitter, positionJitter),
-            basePos.y + 2.5f,
+            basePos.y + 18f,
             basePos.z + Random.Range(-positionJitter, positionJitter)
         );
 
-        if (!Physics.Raycast(jittered, Vector3.down, out RaycastHit hit, 10f, groundMask, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(jittered, Vector3.down, out RaycastHit hit, 36f, groundMask, QueryTriggerInteraction.Ignore))
+            return;
+
+        if (WaterRippleManager.Instance != null && WaterRippleManager.Instance.IsFeetAtWaterHeight(hit.point))
             return;
 
         if (hit.normal.y < minWalkableNormalY)

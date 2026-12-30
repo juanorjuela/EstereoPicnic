@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Manages the player's crowd ("multitud / rebaño") of collected friends:
@@ -58,9 +59,12 @@ public class FriendHerdManager : MonoBehaviour
     [Header("Ground Raycast")]
     [SerializeField] private LayerMask groundMask = ~((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5));
 
-    [Header("Join Burst VFX")]
-    [SerializeField] private int joinBurstCountDesktop = 10;
-    [SerializeField] private int joinBurstCountMobile = 8;
+    [Header("Friend Collected Flower Explosion (50m)")]
+    [SerializeField] private int flowerBurstCountDesktop = 320;
+    [SerializeField] private int flowerBurstCountMobile = 150;
+    [SerializeField] private float flowerExplosionSpeedMin = 9f;
+    [SerializeField] private float flowerExplosionSpeedMax = 32f;
+    [SerializeField] private float flowerExplosionDrag = 0.65f;
 
     private readonly List<FriendHerdFollower> _followers = new List<FriendHerdFollower>(32);
     private Transform _herdContainer;
@@ -68,6 +72,7 @@ public class FriendHerdManager : MonoBehaviour
     private Camera _mainCamera;
     private float _idleTimer;
     private ParticleSystem _joinBurstPs;
+    private bool _debugCollectEnabled;
 
     private static readonly Color[] FriendPalette =
     {
@@ -133,6 +138,8 @@ public class FriendHerdManager : MonoBehaviour
     {
         _mainCamera = Camera.main;
         ResolvePlayer();
+        _debugCollectEnabled = !string.IsNullOrEmpty(Application.absoluteURL) &&
+                               Application.absoluteURL.IndexOf("debugCollect=1", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private void OnDestroy()
@@ -217,6 +224,42 @@ public class FriendHerdManager : MonoBehaviour
             _idleTimer = 0f;
         else
             _idleTimer += Time.deltaTime;
+
+        if (_debugCollectEnabled && Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
+        {
+            TriggerDebugCollectNearestFriend();
+        }
+    }
+
+    private void TriggerDebugCollectNearestFriend()
+    {
+        if (_player == null)
+            return;
+
+        FriendNPC[] npcs = FindObjectsByType<FriendNPC>(FindObjectsSortMode.None);
+        FriendNPC nearest = null;
+        float bestDist = float.MaxValue;
+        Vector3 pPos = _player.transform.position;
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            if (npcs[i] == null || npcs[i].HasBeenCollected)
+                continue;
+            float d = Vector3.Distance(pPos, npcs[i].transform.position);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                nearest = npcs[i];
+            }
+        }
+
+        if (nearest != null)
+        {
+            // Place burst right in front of the player so the camera sees the full 50m flower explosion
+            Vector3 burstOrigin = pPos + _player.transform.forward * 4f + Vector3.up * 1.4f;
+            nearest.transform.position = pPos + _player.transform.forward * 4f;
+            AddFriendToHerd(nearest);
+            Debug.Log("[UMD_COLLECT] debugCollect triggered at " + burstOrigin);
+        }
     }
 
     /// <summary>
@@ -307,11 +350,15 @@ public class FriendHerdManager : MonoBehaviour
 
         FloatingPlusOneUI.GetOrCreate().SpawnAtWorldPosition(npc.transform.position, "+1");
         EmitJoinBurst(npc.transform.position + Vector3.up * 1.4f, color);
+        if (FlowerBloomManager.Instance != null)
+        {
+            FlowerBloomManager.Instance.BloomFriendCelebration(npc.transform.position);
+        }
     }
 
     private void BuildJoinBurstParticles()
     {
-        var go = new GameObject("FriendJoinBurstVFX");
+        var go = new GameObject("FriendFlowerExplosionVFX");
         go.transform.SetParent(transform, false);
         _joinBurstPs = go.AddComponent<ParticleSystem>();
         _joinBurstPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -319,41 +366,96 @@ public class FriendHerdManager : MonoBehaviour
         var main = _joinBurstPs.main;
         main.playOnAwake = false;
         main.loop = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
-        main.gravityModifier = 0.6f;
-        main.maxParticles = 60;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(3.4f, 4.9f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(flowerExplosionSpeedMin, flowerExplosionSpeedMax);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = 0.24f;
+        main.maxParticles = Application.isMobilePlatform ? 220 : 480;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        // Multi-color flower palette (white daisy, sunny yellow, coral red, orange, rose pink, lilac)
+        var flowerGrad = new Gradient();
+        flowerGrad.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color(1.00f, 0.99f, 0.96f), 0.00f),
+                new GradientColorKey(new Color(1.00f, 0.88f, 0.22f), 0.20f),
+                new GradientColorKey(new Color(0.98f, 0.34f, 0.38f), 0.40f),
+                new GradientColorKey(new Color(1.00f, 0.58f, 0.18f), 0.60f),
+                new GradientColorKey(new Color(0.98f, 0.46f, 0.74f), 0.80f),
+                new GradientColorKey(new Color(0.76f, 0.56f, 1.00f), 1.00f)
+            },
+            new[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(1f, 1f)
+            }
+        );
+        var startColor = new ParticleSystem.MinMaxGradient(flowerGrad);
+        startColor.mode = ParticleSystemGradientMode.RandomColor;
+        main.startColor = startColor;
 
         var emission = _joinBurstPs.emission;
         emission.enabled = false;
 
         var shape = _joinBurstPs.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.35f;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 72f;
+        shape.radius = 1.1f;
+        shape.rotation = new Vector3(-90f, 0f, 0f);
+
+        // Air drag slows the fast outward explosion into gentle floating confetti across ~50m
+        var limitVel = _joinBurstPs.limitVelocityOverLifetime;
+        limitVel.enabled = true;
+        limitVel.limit = 2.4f;
+        limitVel.dampen = 0.08f;
+        limitVel.drag = new ParticleSystem.MinMaxCurve(flowerExplosionDrag);
+        limitVel.multiplyDragByParticleVelocity = false;
+
+        // Gentle flutter & drift like real flower petals
+        var noise = _joinBurstPs.noise;
+        noise.enabled = true;
+        noise.strength = 0.9f;
+        noise.frequency = 0.45f;
+        noise.scrollSpeed = 0.35f;
+        noise.quality = ParticleSystemNoiseQuality.Low;
+
+        // Spin gently while falling
+        var rot = _joinBurstPs.rotationOverLifetime;
+        rot.enabled = true;
+        rot.z = new ParticleSystem.MinMaxCurve(-240f * Mathf.Deg2Rad, 240f * Mathf.Deg2Rad);
 
         var sizeOverLifetime = _joinBurstPs.sizeOverLifetime;
         sizeOverLifetime.enabled = true;
-        AnimationCurve curve = new AnimationCurve(
-            new Keyframe(0f, 0.4f),
-            new Keyframe(0.25f, 1.15f),
-            new Keyframe(1f, 0f)
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0.00f, 0.15f),
+            new Keyframe(0.06f, 1.05f),
+            new Keyframe(0.82f, 0.95f),
+            new Keyframe(1.00f, 0.00f)
+        ));
+
+        var colorOverLifetime = _joinBurstPs.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        var fadeGrad = new Gradient();
+        fadeGrad.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.78f), new GradientAlphaKey(0f, 1f) }
         );
-        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, curve);
+        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(fadeGrad);
 
         var renderer = go.GetComponent<ParticleSystemRenderer>();
-        Shader urpUnlit = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (urpUnlit == null)
-            urpUnlit = Shader.Find("Particles/Standard Unlit");
-        if (urpUnlit == null)
-            urpUnlit = Shader.Find("Sprites/Default");
-        if (urpUnlit != null)
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+        Material mat = Resources.Load<Material>("VFX/FlowerConfettiMat");
+        if (mat == null)
         {
-            var mat = new Material(urpUnlit);
-            mat.color = Color.white;
-            renderer.sharedMaterial = mat;
+            Shader s = Shader.Find("Custom/FlowerConfettiParticle");
+            if (s != null)
+                mat = new Material(s);
         }
+        if (mat != null)
+            renderer.sharedMaterial = mat;
     }
 
     private void EmitJoinBurst(Vector3 worldPos, Color tint)
@@ -362,10 +464,7 @@ public class FriendHerdManager : MonoBehaviour
             return;
 
         _joinBurstPs.transform.position = worldPos;
-        var main = _joinBurstPs.main;
-        main.startColor = new ParticleSystem.MinMaxGradient(tint, Color.white);
-        int count = Application.isMobilePlatform ? joinBurstCountMobile : joinBurstCountDesktop;
-        _joinBurstPs.Emit(Mathf.Clamp(count, 4, 24));
+        int count = Application.isMobilePlatform ? flowerBurstCountMobile : flowerBurstCountDesktop;
+        _joinBurstPs.Emit(Mathf.Clamp(count, 80, 420));
     }
 }
-
