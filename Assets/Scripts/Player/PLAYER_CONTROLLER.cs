@@ -727,6 +727,11 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
         UpdateAnimator(_animGrounded, nearGround);
 
+        if (_trackTelemetry && Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame)
+        {
+            TeleportBeforeNearestEcologicalBin();
+        }
+
         if (_trackTelemetry)
         {
             _telemetryTimer += dt;
@@ -799,5 +804,45 @@ public class PLAYER_CONTROLLER : MonoBehaviour
                 Debug.Log("[PLAYER_CONTROLLER] Speed=" + normalizedSpeed.ToString("F2") + ", State=" + _currentMovementState + ", AnimGrounded=" + animGrounded + ", Dist=" + _distToGround.ToString("F2"));
             }
         }
+    }
+
+    private void TeleportBeforeNearestEcologicalBin()
+    {
+        Transform best = null;
+        float bestDist = float.MaxValue;
+        Vector3 p = transform.position;
+        var allTransforms = FindObjectsByType<Transform>(FindObjectsSortMode.None);
+        for (int i = 0; i < allTransforms.Length; i++)
+        {
+            var t = allTransforms[i];
+            if (t == null || t.name.IndexOf("puntoecologico", StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            float d = Vector3.Distance(p, t.position);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = t;
+            }
+        }
+        if (best == null)
+        {
+            Debug.Log("[UMD_BIN] No puntoecologico found in scene.");
+            return;
+        }
+        Vector3 binPos = best.position;
+        Vector3 startXZ = new Vector3(binPos.x, binPos.y + 8f, binPos.z - 4.0f);
+        float groundY = binPos.y + 1.0f;
+        if (Physics.Raycast(startXZ, Vector3.down, out RaycastHit hit, 20f, groundProbeMask, QueryTriggerInteraction.Ignore))
+            groundY = hit.point.y + (_controller != null ? _controller.height * 0.5f + 0.05f : 1.05f);
+
+        if (_controller != null) _controller.enabled = false;
+        transform.position = new Vector3(binPos.x, groundY, binPos.z - 4.0f);
+        transform.rotation = Quaternion.LookRotation(Vector3.forward);
+        if (_controller != null) _controller.enabled = true;
+        _verticalVelocity = 0f;
+        _explicitJumpActive = false;
+        _isBouncing = false;
+        _animGrounded = true;
+        Debug.Log($"[UMD_BIN] Positioned before '{best.name}' at bin={binPos} player={transform.position}");
     }
 }
