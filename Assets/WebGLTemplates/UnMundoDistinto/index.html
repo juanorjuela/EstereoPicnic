@@ -129,9 +129,11 @@
           progressFill.style.width = "100%";
           progressWrap.style.display = "none";
           playButton.classList.add("ready");
-          if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
-          // Reveal the live 3D attract camera behind the title & Play button
-          overlay.classList.add("live-attract");
+          // Wait for Unity splash screen to finish before fading out Ken Burns stills into live 3D attract
+          setTimeout(function () {
+            if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
+            overlay.classList.add("live-attract");
+          }, 2600);
           if (location.search.indexOf("captureAttract=1") !== -1) {
             overlay.style.display = "none";
           }
