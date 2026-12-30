@@ -24,6 +24,12 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     [SerializeField] private float maxTurnLeanDeg = 8f;
     [SerializeField] private float leanSmoothSpeed = 9f;
 
+    [Header("Movement Basis Lock")]
+    [Tooltip("Lock movement reference yaw while move input is held so lateral/diagonal running moves in a straight line.")]
+    [SerializeField] private bool lockMovementBasisWhileHeld = true;
+    [Tooltip("Input direction change (degrees) that refreshes the locked movement basis.")]
+    [SerializeField] private float basisReleaseAngleDeg = 45f;
+
     [Header("Gravity")]
     [SerializeField] private float gravityMultiplier = 2f;
 
@@ -79,6 +85,9 @@ public class PLAYER_CONTROLLER : MonoBehaviour
     private PLAYER_CAMERA_CONTROLLER _cameraController;
     private Quaternion _baseVisualLocalRot = Quaternion.identity;
     private float _currentLeanDeg;
+    private bool _hasLockedMoveYaw;
+    private float _lockedMoveYaw;
+    private Vector2 _lockedInputDir;
     private InputSystem_Actions _input;
     private Vector2 _moveInput;
     private bool _sprintHeld;
@@ -469,11 +478,38 @@ public class PLAYER_CONTROLLER : MonoBehaviour
             _cameraController = _camera.GetComponent<PLAYER_CAMERA_CONTROLLER>();
         }
 
+        float inputMagnitude = _moveInput.magnitude;
+        float activeMoveYaw = _cameraController != null ? _cameraController.ReferenceYaw : transform.eulerAngles.y;
+
+        if (_cameraController != null && lockMovementBasisWhileHeld)
+        {
+            if (inputMagnitude > 0.05f)
+            {
+                Vector2 inputDir = _moveInput / inputMagnitude;
+                if (!_hasLockedMoveYaw || _cameraController.IsManualOrbiting)
+                {
+                    _lockedMoveYaw = _cameraController.ReferenceYaw;
+                    _lockedInputDir = inputDir;
+                    _hasLockedMoveYaw = true;
+                }
+                else if (Vector2.Angle(_lockedInputDir, inputDir) > basisReleaseAngleDeg)
+                {
+                    _lockedMoveYaw = _cameraController.ReferenceYaw;
+                    _lockedInputDir = inputDir;
+                }
+                activeMoveYaw = _lockedMoveYaw;
+            }
+            else
+            {
+                _hasLockedMoveYaw = false;
+            }
+        }
+
         Vector3 camForward;
         Vector3 camRight;
         if (_cameraController != null)
         {
-            Quaternion yawBasis = Quaternion.Euler(0f, _cameraController.ReferenceYaw, 0f);
+            Quaternion yawBasis = Quaternion.Euler(0f, activeMoveYaw, 0f);
             camForward = yawBasis * Vector3.forward;
             camRight = yawBasis * Vector3.right;
         }
@@ -489,7 +525,6 @@ public class PLAYER_CONTROLLER : MonoBehaviour
 
         _moveDirection = (camForward * _moveInput.y + camRight * _moveInput.x).normalized;
 
-        float inputMagnitude = _moveInput.magnitude;
         if (inputMagnitude > 0.001f)
             _currentSpeed = _sprintHeld ? runSpeed : walkSpeed;
         else
@@ -641,7 +676,7 @@ public class PLAYER_CONTROLLER : MonoBehaviour
                 float camYaw = _cameraController != null ? _cameraController.ReferenceYaw : 0f;
                 Vector3 p = transform.position;
                 Debug.Log(
-                    $"[UMD_TRACK] t={Time.time:F2} pos=({p.x:F2},{p.y:F2},{p.z:F2}) playerYaw={transform.eulerAngles.y:F1} camYaw={camYaw:F1} ccGnd={postMoveGrounded} animGnd={_animGrounded} dist={_distToGround:F2} vy={_verticalVelocity:F1} near={nearGround} state={animState}"
+                    $"[UMD_TRACK] t={Time.time:F2} pos=({p.x:F2},{p.y:F2},{p.z:F2}) playerYaw={transform.eulerAngles.y:F1} camYaw={camYaw:F1} moveYaw={activeMoveYaw:F1} ccGnd={postMoveGrounded} animGnd={_animGrounded} dist={_distToGround:F2} vy={_verticalVelocity:F1} near={nearGround} state={animState}"
                 );
             }
         }

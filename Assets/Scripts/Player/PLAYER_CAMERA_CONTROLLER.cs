@@ -2,8 +2,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Third-person follow camera with smooth herd pullback, gentle bounce FOV boost,
-/// and subtle hard-landing shake.
+/// Hybrid third-person follow camera:
+/// - Tracks player position smoothly without lateral LookAt yaw-swing (fixes camera-pivot feel).
+/// - Gently auto-recenters behind the player ONLY when moving forward/diagonal away from camera.
+/// - Preserves side-profile views (pure lateral motion) and front views (walking toward camera).
+/// - Supports optional manual mouse orbit, herd pullback, bounce FOV boost, and landing shake.
 /// </summary>
 [RequireComponent(typeof(Camera))]
 public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
@@ -19,8 +22,24 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     [Header("Smoothing")]
     [SerializeField] private float followSmoothTime = 5f;
     [SerializeField] private float rotationSmoothTime = 10f;
-    [SerializeField] private float positionSmoothTime = 0.16f;
-    [SerializeField] private float lookTargetSmoothTime = 0.10f;
+    [SerializeField] private float positionSmoothTime = 0.12f;
+    [SerializeField] private float lookTargetSmoothTime = 0.09f;
+
+    [Header("Hybrid Auto-Recenter")]
+    [Tooltip("Gently orbit camera behind the character only when moving forward away from camera.")]
+    [SerializeField] private bool enableAutoRecenter = true;
+    [Tooltip("Seconds of forward movement before gentle auto-recenter begins.")]
+    [SerializeField] private float autoRecenterDelay = 0.45f;
+    [Tooltip("Max auto-recenter angular speed (degrees/sec).")]
+    [SerializeField] private float autoRecenterSpeedDegPerSec = 55f;
+    [Tooltip("Min forward dot product (0=sideways, 1=straight away) required to auto-recenter. Preserves side & front views.")]
+    [SerializeField] private float autoRecenterMinForwardDot = 0.35f;
+    [Tooltip("Min horizontal player speed (m/s) required to auto-recenter.")]
+    [SerializeField] private float autoRecenterMinSpeed = 1.0f;
+    [Tooltip("Angular deadzone (degrees) within which auto-recenter stops.")]
+    [SerializeField] private float autoRecenterDeadzoneDeg = 6f;
+    [Tooltip("Cooldown (seconds) after manual orbit before auto-recenter resumes.")]
+    [SerializeField] private float manualOrbitCooldown = 1.2f;
 
     [Header("Collision")]
     [SerializeField] private LayerMask collisionLayerMask = -1;
@@ -54,8 +73,14 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     private Vector3 _lookTargetVel;
     private bool _hasLookTarget;
 
-    /// <summary>Stable horizontal camera yaw decoupled from follow-lag LookAt rotation.</summary>
+    private float _recenterTimer;
+    private float _manualOrbitCooldownTimer;
+    private bool _isManualOrbiting;
+
+    /// <summary>Stable horizontal camera yaw decoupled from follow-lag rotation.</summary>
     public float ReferenceYaw => _yaw;
+    /// <summary>True on frames where the user is actively orbiting the camera manually.</summary>
+    public bool IsManualOrbiting => _isManualOrbiting;
 
     private void Awake()
     {
@@ -102,18 +127,66 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
     private void LateUpdate()
     {
         if (target == null) return;
+        if (_player == null)
+            _player = target.GetComponent<PLAYER_CONTROLLER>();
 
         float dt = Time.deltaTime;
 
+        // 1) Optional manual mouse orbit
+        _isManualOrbiting = false;
         if (useMouseOrbit && Mouse.current != null)
         {
             Vector2 delta = Mouse.current.delta.ReadValue();
-            _yaw += delta.x * mouseXSensitivity * dt;
-            _pitch -= delta.y * mouseYSensitivity * dt;
-            _pitch = Mathf.Clamp(_pitch, minPitch, maxPitch);
+            if (delta.sqrMagnitude > 0.0001f)
+            {
+                _yaw += delta.x * mouseXSensitivity * dt;
+                _pitch -= delta.y * mouseYSensitivity * dt;
+                _pitch = Mathf.Clamp(_pitch, minPitch, maxPitch);
+                _isManualOrbiting = true;
+                _manualOrbitCooldownTimer = manualOrbitCooldown;
+                _recenterTimer = 0f;
+            }
         }
 
-        // Dynamic pullback as herd grows so the trailing friends stay visible
+        if (_manualOrbitCooldownTimer > 0f)
+            _manualOrbitCooldownTimer -= dt;
+
+        // 2) Gentle hybrid auto-recenter ONLY when moving forward/diagonal away from camera.
+        //    Pure sideways (profile view) and moving toward camera (front view) never auto-recenter.
+        if (enableAutoRecenter && !_isManualOrbiting && _manualOrbitCooldownTimer <= 0f && _player != null)
+        {
+            Vector3 moveDir = _player.MoveDirection;
+            moveDir.y = 0f;
+            if (_player.CurrentSpeed >= autoRecenterMinSpeed && moveDir.sqrMagnitude > 0.01f)
+            {
+                moveDir.Normalize();
+                Vector3 camForward = Quaternion.Euler(0f, _yaw, 0f) * Vector3.forward;
+                float forwardDot = Vector3.Dot(camForward, moveDir);
+                float targetYaw = Quaternion.LookRotation(moveDir).eulerAngles.y;
+                float deltaYaw = Mathf.DeltaAngle(_yaw, targetYaw);
+
+                if (forwardDot >= autoRecenterMinForwardDot && Mathf.Abs(deltaYaw) > autoRecenterDeadzoneDeg)
+                {
+                    _recenterTimer += dt;
+                    if (_recenterTimer >= autoRecenterDelay)
+                    {
+                        float ease = Mathf.Clamp01(Mathf.Abs(deltaYaw) / 35f);
+                        float step = autoRecenterSpeedDegPerSec * Mathf.Max(0.25f, ease) * dt;
+                        _yaw = Mathf.MoveTowardsAngle(_yaw, targetYaw, step);
+                    }
+                }
+                else
+                {
+                    _recenterTimer = 0f;
+                }
+            }
+            else
+            {
+                _recenterTimer = 0f;
+            }
+        }
+
+        // 3) Dynamic pullback as herd grows so trailing friends stay visible
         int herdCount = FriendHerdManager.Instance != null ? FriendHerdManager.Instance.HerdCount : 0;
         float extraDist = Mathf.Min(herdCount * herdPullbackPerFriend, maxHerdPullback);
         float desiredBaseDistance = distance + extraDist;
@@ -161,12 +234,14 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
             _smoothedLookTarget = Vector3.SmoothDamp(_smoothedLookTarget, targetPos, ref _lookTargetVel, Mathf.Max(0.02f, lookTargetSmoothTime), Mathf.Infinity, dt);
         }
 
-        Vector3 lookDir = _smoothedLookTarget - transform.position;
-        if (lookDir.sqrMagnitude > 0.01f)
-        {
-            Quaternion targetRot = Quaternion.LookRotation(lookDir);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Clamp01(rotationSmoothTime * 2f * dt));
-        }
+        // Keep yaw strictly at _yaw (no lateral LookAt yaw-swing from SmoothDamp lag!),
+        // while still gently adjusting pitch vertically when the player jumps high.
+        Vector3 toTarget = _smoothedLookTarget - transform.position;
+        float horizDist = Mathf.Max(0.5f, new Vector2(toTarget.x, toTarget.z).magnitude);
+        float verticalPitch = -Mathf.Atan2(toTarget.y, horizDist) * Mathf.Rad2Deg;
+        float desiredPitch = Mathf.Lerp(_pitch, Mathf.Clamp(verticalPitch, minPitch, maxPitch), 0.35f);
+        Quaternion targetRot = Quaternion.Euler(desiredPitch, _yaw, 0f);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Clamp01(Mathf.Max(rotationSmoothTime * 3f, 12f) * dt));
 
         // Smooth FOV boost while rising on a trampoline bounce
         if (_camera != null)
@@ -183,5 +258,7 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
         followSmoothTime = Mathf.Max(0.01f, followSmoothTime);
         rotationSmoothTime = Mathf.Max(0.01f, rotationSmoothTime);
         collisionRadius = Mathf.Max(0.05f, collisionRadius);
+        autoRecenterDelay = Mathf.Max(0f, autoRecenterDelay);
+        autoRecenterSpeedDegPerSec = Mathf.Max(5f, autoRecenterSpeedDegPerSec);
     }
 }
