@@ -68,8 +68,6 @@ Shader "Hidden/EdgeDetection"
                 float _FadeEnd;
                 float _MinDistanceIntensity;
                 float _MinDistanceThickness;
-                float
-                float
                 float _BlurStart;
                 float _BlurEnd;
                 float _BlurRadius;
