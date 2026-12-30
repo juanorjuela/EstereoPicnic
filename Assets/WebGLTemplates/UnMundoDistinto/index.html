@@ -16,7 +16,15 @@
   <div id="unity-container">
     <canvas id="unity-canvas" tabindex="-1"></canvas>
   </div>
-  <div id="loading-overlay" role="dialog" aria-label="Cargando Un Mundo Distinto">
+  <div id="loading-overlay" role="dialog" aria-label="Un Mundo Distinto">
+    <div id="cover-stills" aria-hidden="true">
+      <div class="cover-slide active" style="background-image:url('cover-1.jpg')"></div>
+      <div class="cover-slide" style="background-image:url('cover-2.jpg')"></div>
+      <div class="cover-slide" style="background-image:url('cover-3.jpg')"></div>
+      <div class="cover-slide" style="background-image:url('cover-4.jpg')"></div>
+      <div class="cover-slide" style="background-image:url('cover-5.jpg')"></div>
+    </div>
+    <div class="cover-scrim" aria-hidden="true"></div>
     <div class="brand-card">
       <div class="brand-kicker">Estéreo Picnic</div>
       <h1 class="brand-title">Un Mundo Distinto</h1>
@@ -32,11 +40,24 @@
     (function () {
       var canvas = document.getElementById("unity-canvas");
       var overlay = document.getElementById("loading-overlay");
+      var coverStills = document.getElementById("cover-stills");
+      var slides = coverStills ? coverStills.querySelectorAll(".cover-slide") : [];
       var progressFill = document.getElementById("progress-fill");
       var progressLabel = document.getElementById("progress-label");
       var progressWrap = document.getElementById("progress-wrap");
       var playButton = document.getElementById("play-button");
       var errorBanner = document.getElementById("error-banner");
+
+      // Ken Burns slideshow while WebGL downloads
+      var slideIndex = 0;
+      var slideTimer = null;
+      if (slides.length > 1) {
+        slideTimer = setInterval(function () {
+          slides[slideIndex].classList.remove("active");
+          slideIndex = (slideIndex + 1) % slides.length;
+          slides[slideIndex].classList.add("active");
+        }, 5200);
+      }
 
       function showError(msg) {
         console.error("[UnMundoDistinto]", msg);
@@ -83,8 +104,15 @@
           var AC = window.AudioContext || window.webkitAudioContext;
           if (AC && window._umdAudioCtx && window._umdAudioCtx.state === "suspended") window._umdAudioCtx.resume();
         } catch (_) {}
+        if (window._umdUnityInstance) {
+          try {
+            window._umdUnityInstance.SendMessage("CinematicAttractManager", "StartGame");
+          } catch (e) {
+            console.warn("[UnMundoDistinto] StartGame message skipped:", e);
+          }
+        }
         overlay.classList.add("hidden");
-        setTimeout(function () { overlay.style.display = "none"; }, 380);
+        setTimeout(function () { overlay.style.display = "none"; }, 480);
         canvas.focus();
       });
 
@@ -95,13 +123,18 @@
         createUnityInstance(canvas, config, function (progress) {
           var pct = Math.min(100, Math.round(progress * 100));
           progressFill.style.width = pct + "%";
-          progressLabel.textContent = "Cargando… " + pct + "%";
-        }).then(function (instance) {
-          window.unityInstance = instance;
+          progressLabel.textContent = pct >= 90 ? "Preparando escena… " + pct + "%" : "Cargando… " + pct + "%";
+        }).then(function (unityInstance) {
+          window._umdUnityInstance = unityInstance;
           progressFill.style.width = "100%";
-          progressLabel.textContent = "Listo para jugar";
           progressWrap.style.display = "none";
           playButton.classList.add("ready");
+          if (slideTimer) { clearInterval(slideTimer); slideTimer = null; }
+          // Reveal the live 3D attract camera behind the title & Play button
+          overlay.classList.add("live-attract");
+          if (location.search.indexOf("captureAttract=1") !== -1) {
+            overlay.style.display = "none";
+          }
         }).catch(function (err) {
           showError(err && err.message ? err.message : String(err));
         });

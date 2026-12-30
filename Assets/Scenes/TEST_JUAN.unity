@@ -3120,6 +3120,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 97168f52188cd4111a984b9dbabcef40, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WaterSplashVFXPool
+  walkBurstDesktop: 4
+  walkBurstMobile: 2
   runBurstDesktop: 6
   runBurstMobile: 3
   landBurstDesktop: 18
@@ -3203,6 +3205,88 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 4390b70f2ff1ee84cb2407a06317eb82, type: 3}
+--- !u!1 &1143825927
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1143825929}
+  - component: {fileID: 1143825928}
+  m_Layer: 0
+  m_Name: CinematicAttractManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1143825928
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143825927}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9a4afb99261184760a02d32bebc8fe0e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CinematicAttractCamera
+  shotFadeSeconds: 0.45
+  transitionToPlaySeconds: 1
+  shots:
+  - label: LagoonPanorama
+    startPos: {x: -28, y: 4.6, z: -34}
+    endPos: {x: -12, y: 5.4, z: -24}
+    startLook: {x: 10, y: 3, z: 12}
+    endLook: {x: 18, y: 4.2, z: 18}
+    fov: 52
+    duration: 9
+  - label: PinwheelHillsTilt
+    startPos: {x: 24, y: 4.2, z: -20}
+    endPos: {x: 18, y: 6.8, z: -10}
+    startLook: {x: 4, y: 3.2, z: 10}
+    endLook: {x: -4, y: 12.5, z: 24}
+    fov: 54
+    duration: 9
+  - label: MushroomMeadowDrift
+    startPos: {x: -36, y: 7.6, z: 16}
+    endPos: {x: -18, y: 8.4, z: 28}
+    startLook: {x: 8, y: 3.4, z: -4}
+    endLook: {x: 14, y: 4.2, z: 8}
+    fov: 50
+    duration: 9
+  - label: CloudArchipelagoVista
+    startPos: {x: 38, y: 17.5, z: 32}
+    endPos: {x: 16, y: 15.5, z: 40}
+    startLook: {x: -6, y: 3, z: -6}
+    endLook: {x: 2, y: 2.5, z: -12}
+    fov: 56
+    duration: 9
+  - label: GoldenHourLagoonGlide
+    startPos: {x: 14, y: 3.8, z: 36}
+    endPos: {x: 28, y: 5, z: 22}
+    startLook: {x: -18, y: 4.8, z: -16}
+    endLook: {x: -12, y: 6.4, z: -24}
+    fov: 52
+    duration: 9
+--- !u!4 &1143825929
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143825927}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &1165613100 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5392954474092962005, guid: 91762cbc6462d084cb0e60348cd682bf, type: 3}
@@ -3646,6 +3730,18 @@ MonoBehaviour:
   landingRingMinRadius: 1.5
   landingRingMaxRadius: 2.5
   landingStaggerSeconds: 0.025
+  celebrationCountDesktop: 115
+  celebrationCountMobile: 58
+  celebrationMinRadius: 1.8
+  celebrationMaxRadius: 50
+  celebrationStaggerDuration: 1.05
+  aerialBurstCountDesktop: 40
+  aerialBurstCountMobile: 20
+  aerialSpeedMin: 6.5
+  aerialSpeedMax: 21
+  aerialGravity: 5.4
+  aerialDrag: 0.72
+  rainbowTintStrength: 0.9
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967235
@@ -3688,8 +3784,6 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967235
-  joinBurstCountDesktop: 10
-  joinBurstCountMobile: 8
 --- !u!1 &1707503085
 GameObject:
   m_ObjectHideFlags: 0
@@ -4528,3 +4622,4 @@ SceneRoots:
   - {fileID: 1322309463}
   - {fileID: 1941483690}
   - {fileID: 1178749340}
+  - {fileID: 1143825929}

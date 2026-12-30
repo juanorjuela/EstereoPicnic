@@ -261,4 +261,38 @@ public class PLAYER_CAMERA_CONTROLLER : MonoBehaviour
         autoRecenterDelay = Mathf.Max(0f, autoRecenterDelay);
         autoRecenterSpeedDegPerSec = Mathf.Max(5f, autoRecenterSpeedDegPerSec);
     }
+
+    /// <summary>Computes the ideal follow camera pose for smooth attract-to-gameplay handoff.</summary>
+    public void GetDesiredFollowPose(out Vector3 pos, out Quaternion rot, out float fov)
+    {
+        fov = _baseFov > 10f ? _baseFov : 56.9f;
+        if (target == null)
+        {
+            pos = transform.position;
+            rot = transform.rotation;
+            return;
+        }
+        Quaternion orbitRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+        Vector3 targetPos = target.position + Vector3.up * heightOffset;
+        Vector3 cameraDir = orbitRotation * Vector3.forward;
+        pos = targetPos - cameraDir * distance;
+        rot = orbitRotation;
+    }
+
+    /// <summary>Snaps internal SmoothDamp state to the current follow pose so there is zero post-blend pop.</summary>
+    public void SnapToFollowPose()
+    {
+        GetDesiredFollowPose(out Vector3 pos, out Quaternion rot, out float fov);
+        transform.position = pos;
+        transform.rotation = rot;
+        if (_camera != null) _camera.fieldOfView = fov;
+        _currentDistance = distance;
+        _camPositionVel = Vector3.zero;
+        _lookTargetVel = Vector3.zero;
+        if (target != null)
+        {
+            _smoothedLookTarget = target.position + Vector3.up * heightOffset;
+            _hasLookTarget = true;
+        }
+    }
 }
